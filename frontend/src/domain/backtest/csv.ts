@@ -8,7 +8,8 @@ import type { Bar, BarInterval, Day, HistContract, HistoricalProvider } from './
  *   date, expiry, type, strike, close, underlying [, open, high, low, lot_size]
  *
  * date: YYYY-MM-DD, optionally with a time (YYYY-MM-DD HH:MM); expiry: YYYY-MM-DD;
- * type: CE / PE / C / P / CALL / PUT / FUT; close: the contract's traded close;
+ * type: CE / PE / C / P / CALL / PUT / FUT; close: the contract's traded close
+ * (or a `mid` column instead: the mid of the bid / ask quote, and results say so);
  * underlying: the underlying's close on that bar. Header names are matched
  * loosely (quote_date, expiration, option_type, last, spot, …).
  */
@@ -19,6 +20,7 @@ const ALIASES: Record<string, string[]> = {
   type: ['type', 'option_type', 'optiontype', 'right', 'cp', 'call_put', 'put_call', 'instrument_type'],
   strike: ['strike', 'strike_price', 'strikeprice'],
   close: ['close', 'last', 'ltp', 'price', 'settle', 'settlement', 'close_price', 'last_price'],
+  mid: ['mid', 'mid_price', 'midpoint', 'mark'],
   underlying: ['underlying', 'spot', 'underlying_price', 'underlying_last', 'underlying_close', 'underlyingprice', 'index_close'],
   open: ['open', 'open_price'],
   high: ['high', 'high_price'],
@@ -88,6 +90,8 @@ export interface CsvDataset {
   intraday: boolean;
   from: Day | null;
   to: Day | null;
+  /** 'mid' when prices came from a bid / ask mid column rather than traded closes. */
+  priceKind: 'trade' | 'mid';
 }
 
 /** Parses the whole file once into indexed series; the provider then answers from memory. */
@@ -110,8 +114,11 @@ export function parseOptionsCsv(text: string): CsvDataset {
     const i = cols.findIndex((c) => names.includes(c));
     if (i >= 0) idx[field] = i;
   }
+  // A quote mid stands in for the close only when there is no close column.
+  const priceKind: CsvDataset['priceKind'] = idx.close === undefined && idx.mid !== undefined ? 'mid' : 'trade';
+  if (priceKind === 'mid') idx.close = idx.mid;
   const missing = REQUIRED.filter((f) => idx[f] === undefined);
-  if (missing.length) throw new Error(`Missing column${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}. Expected date, expiry, type, strike, close, underlying.`);
+  if (missing.length) throw new Error(`Missing column${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}. Expected date, expiry, type, strike, close (or mid), underlying.`);
 
   const under = new Map<number, Bar>();
   const contracts = new Map<string, HistContract>();
@@ -159,7 +166,7 @@ export function parseOptionsCsv(text: string): CsvDataset {
     byExpiry.set(c.expiry, list);
   }
   const underlying = [...under.values()].sort((a, b) => a.t - b.t);
-  return { underlying, contracts: byExpiry, bars, rows, rejected, intraday, from: underlying[0]?.d ?? null, to: underlying[underlying.length - 1]?.d ?? null };
+  return { underlying, contracts: byExpiry, bars, rows, rejected, intraday, from: underlying[0]?.d ?? null, to: underlying[underlying.length - 1]?.d ?? null, priceKind };
 }
 
 export function csvProvider(data: CsvDataset, fileName: string): HistoricalProvider {
@@ -169,6 +176,9 @@ export function csvProvider(data: CsvDataset, fileName: string): HistoricalProvi
     id: 'csv',
     label: `Imported CSV: ${fileName}`,
     intervals: [interval],
+    priceNote: data.priceKind === 'mid' ? 'end-of-day bid/ask mid quotes' : undefined,
+    quotedOn: async (expiry, day) =>
+      new Set((data.contracts.get(expiry) ?? []).filter((c) => (data.bars.get(c.key) ?? []).some((b) => b.d === day)).map((c) => c.key)),
     expiries: async (from, to) => [...data.contracts.keys()].filter((d) => d >= from && d <= to).sort(),
     underlying: async (from, to) => data.underlying.filter((b) => inRange(b, from, to)),
     contracts: async (expiry) => data.contracts.get(expiry) ?? [],

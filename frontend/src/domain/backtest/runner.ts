@@ -68,7 +68,7 @@ export async function runBacktest(opts: {
   const skipped: SkippedExpiry[] = [];
   const trades: Trade[] = [];
   if (!bases.length) {
-    return { config, source: provider.label, sourceId: provider.id, symbol: opts.symbol, strategyName: opts.strategyName, trades, skipped, ranAt: Date.now() };
+    return { config, source: provider.label, sourceId: provider.id, priceNote: provider.priceNote, symbol: opts.symbol, strategyName: opts.strategyName, trades, skipped, ranAt: Date.now() };
   }
 
   const underlying: Bar[] = await provider.underlying(addDays(bases[0], -(config.entryDaysBefore + 10)), bases[bases.length - 1], config.interval);
@@ -117,9 +117,15 @@ export async function runBacktest(opts: {
         continue;
       }
       const expiry = all[at + r.expiryIndex];
-      const contract = selectContract(await contractsFor(expiry), r, spot, config.strikeMode);
+      let listed = await contractsFor(expiry);
+      // Where the source can say which contracts had a price on the entry day, pick among those.
+      if (provider.quotedOn) {
+        const quoted = await provider.quotedOn(expiry, entryDay);
+        listed = listed.filter((c) => quoted.has(c.key));
+      }
+      const contract = selectContract(listed, r, spot, config.strikeMode);
       if (!contract) {
-        problem = `No ${r.type === 'FUT' ? 'futures contract' : `${r.type} strikes`} listed for ${expiry}`;
+        problem = `No ${r.type === 'FUT' ? 'futures contract' : `${r.type} strikes`} ${provider.quotedOn ? `priced on ${entryDay}` : 'listed'} for ${expiry}`;
         break;
       }
       planned.push({ rule: r, contract, qty: r.lots * (contract.lotSize ?? r.lotSize), bars: [] });
@@ -153,5 +159,5 @@ export async function runBacktest(opts: {
   }
   onProgress?.({ done: bases.length, total: bases.length, current: null });
 
-  return { config, source: provider.label, sourceId: provider.id, symbol: opts.symbol, strategyName: opts.strategyName, trades, skipped, ranAt: Date.now() };
+  return { config, source: provider.label, sourceId: provider.id, priceNote: provider.priceNote, symbol: opts.symbol, strategyName: opts.strategyName, trades, skipped, ranAt: Date.now() };
 }

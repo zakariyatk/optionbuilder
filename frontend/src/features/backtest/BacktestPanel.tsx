@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, FlaskConical, Play, Square, Upload } from 'lucide-react';
-import { errorMessage } from '../../api/client';
+import { assetUrl, errorMessage } from '../../api/client';
 import { Button, Card, Notice } from '../../components/ui';
 import { csvProvider, parseOptionsCsv, type CsvDataset } from '../../domain/backtest/csv';
 import { defaultsFromStrategy, filterExpiries, legRules, ruleLabel } from '../../domain/backtest/rules';
@@ -13,6 +13,9 @@ import { useBacktestSettingsIN, useBacktestSettingsUS } from './settings';
 import { upstoxProvider } from './upstoxProvider';
 
 const OPEN_KEY = 'option-builder-backtest-open';
+/** Bundled real data for the US builder: see public/sample-data/README.md. */
+// DoltHub records SPY expiries from about 11 days out (see sample-data/README.md), so shorter entries find no quotes.
+const SAMPLE = { name: 'spy-options-dolthub.csv', path: 'sample-data/spy-options-dolthub.csv', minDays: 11 };
 const FIRST_YEAR = 2015;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const shortDay = (d: Day) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
@@ -157,17 +160,27 @@ export function BacktestPanel({
     }
   };
 
-  const onCsv = async (file: File | undefined) => {
-    if (!file) return;
+  const [loadingSample, setLoadingSample] = useState(false);
+  const loadCsv = async (name: string, text: () => Promise<string>) => {
     setCsvError(null);
     try {
-      const data = parseOptionsCsv(await file.text());
-      setCsv({ data, name: file.name });
+      const data = parseOptionsCsv(await text());
+      setCsv({ data, name });
       if (data.from) set({ startYear: Number(data.from.slice(0, 4)), endYear: Number((data.to ?? data.from).slice(0, 4)) });
     } catch (e) {
       setCsv(null);
       setCsvError(errorMessage(e));
     }
+  };
+  const onCsv = (file: File | undefined) => (file ? loadCsv(file.name, () => file.text()) : Promise.resolve());
+  const loadSample = async () => {
+    setLoadingSample(true);
+    await loadCsv(SAMPLE.name, async () => {
+      const res = await fetch(assetUrl(SAMPLE.path));
+      if (!res.ok) throw new Error(`Could not load the sample (${res.status})`);
+      return res.text();
+    });
+    setLoadingSample(false);
   };
 
   const money = (v: number) => mk.money(v);
@@ -235,8 +248,8 @@ export function BacktestPanel({
             )}
             {us && (
               <Notice tone="info">
-                No source of historical US option prices is connected (Yahoo only serves today’s chain), and this backtester never substitutes model prices. Import your
-                historical options data as a CSV to backtest.
+                Yahoo only serves today’s US option chain, and this backtester never substitutes model prices, so US backtests run on imported historical data: load the
+                SPY sample below or import your own CSV.
               </Notice>
             )}
             {source === 'upstox' && !us && (
@@ -252,6 +265,21 @@ export function BacktestPanel({
                   {csv ? `Replace ${csv.name}` : 'Choose CSV file'}
                   <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => void onCsv(e.target.files?.[0])} />
                 </label>
+                {us && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                    <Button size="xs" onClick={() => void loadSample()} disabled={loadingSample || csv?.name === SAMPLE.name}>
+                      {loadingSample ? 'Loading…' : csv?.name === SAMPLE.name ? 'SPY sample loaded' : 'Load SPY sample data'}
+                    </Button>
+                    <span>
+                      SPY end-of-day option quotes, mid-2024 onward, from{' '}
+                      <a className="text-[var(--series-blue)] hover:underline" href="https://www.dolthub.com/repositories/post-no-preference/options" target="_blank" rel="noreferrer">
+                        DoltHub post-no-preference/options
+                      </a>{' '}
+                      (CC BY-SA 4.0). Prices are bid/ask mids, and only ~19 strikes on 3 expiries are recorded each day, so legs often lack a quote mid-trade (flagged).
+                      Build the strategy on SPY to use it.
+                    </span>
+                  </div>
+                )}
                 {csv && (
                   <span className="text-[11px] text-[var(--text-muted)]">
                     {csv.data.rows.toLocaleString()} rows · {csv.data.contracts.size} expiries · {csv.data.from} to {csv.data.to} · {csv.data.intraday ? 'intraday' : 'daily'} bars
@@ -259,6 +287,17 @@ export function BacktestPanel({
                   </span>
                 )}
                 {csvError && <span className="text-xs text-[var(--critical)]">{csvError}</span>}
+                {csv?.name === SAMPLE.name && config.entryDaysBefore < SAMPLE.minDays && (
+                  <Notice tone="warning">
+                    The sample only has quotes for expiries {SAMPLE.minDays} or more days away, so entering {config.entryDaysBefore}d before expiry finds no prices.{' '}
+                    <button type="button" className="font-medium text-[var(--series-blue)] hover:underline" onClick={() => set({ entryDaysBefore: 14 })}>
+                      Enter 14 days before expiry
+                    </button>
+                  </Notice>
+                )}
+                {csv?.name === SAMPLE.name && symbol !== 'US:SPY' && (
+                  <Notice tone="warning">The sample is SPY option data, but this strategy is on {mk.display(symbol)}. Switch the builder to SPY for a meaningful backtest.</Notice>
+                )}
                 <p className="text-[11px] text-[var(--text-muted)]">
                   One row per contract per bar, with a header: <code>date, expiry, type, strike, close, underlying</code> (optional <code>open, high, low, lot_size</code>).
                   Dates as YYYY-MM-DD (a time may follow); type CE/PE (or C/P, CALL/PUT, FUT); close is the contract’s traded close; underlying is the underlying’s
