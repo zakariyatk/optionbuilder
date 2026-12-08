@@ -23,17 +23,39 @@ export function validateConfig(c: BacktestConfig): string[] {
   if (c.exits.time.on && c.exits.time.daysBefore >= c.entryDaysBefore) out.push('The time exit must come after entry: exit days before expiry must be fewer than entry days.');
   if (c.exits.target.on && !(c.exits.target.amount > 0)) out.push('Set a target profit above zero, or turn it off.');
   if (c.exits.stop.on && !(c.exits.stop.amount > 0)) out.push('Set a stop loss above zero, or turn it off.');
+  if (c.exits.stop.on && c.exits.stop.mode === 'creditMultiple' && !(c.exits.stop.amount > 1)) out.push('A stop as a multiple of the credit must be above 1× (1× is the entry premium itself).');
+  if (c.fromDay && c.toDay && c.toDay < c.fromDay) out.push('The end date is before the start date.');
   if (c.exits.premium.on && !c.exits.premium.legStopOn && !c.exits.premium.legTargetOn) out.push('Premium exit is on but neither its stop nor its target is.');
   if (!(c.capital > 0)) out.push('Capital per trade must be above zero (it is the base for return %).');
   return out;
 }
 
 /** Base expiries in the chosen years, after the monthly / weekly filter and the user's unticks. */
-export function baseExpiries(all: Day[], c: Pick<BacktestConfig, 'startYear' | 'endYear' | 'expiryFilter' | 'excluded'>): Day[] {
-  const from = `${c.startYear}-01-01`;
-  const to = `${c.endYear}-12-31`;
+export function baseExpiries(
+  all: Day[],
+  c: Pick<BacktestConfig, 'startYear' | 'endYear' | 'expiryFilter' | 'excluded' | 'expiryMonths' | 'fromDay' | 'toDay'>,
+): Day[] {
+  const { from, to } = configRange(c);
   const excluded = new Set(c.excluded);
-  return filterExpiries(all, c.expiryFilter).filter((d) => d >= from && d <= to && !excluded.has(d));
+  const months = c.expiryMonths?.length ? new Set(c.expiryMonths) : null;
+  return filterExpiries(all, c.expiryFilter).filter((d) => d >= from && d <= to && !excluded.has(d) && (!months || months.has(Number(d.slice(5, 7)))));
+}
+
+/** Index of the first bar on or after `day` (bars ascending). */
+function firstBarOn(bars: Bar[], day: Day): number {
+  let lo = 0;
+  let hi = bars.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (bars[mid].d < day) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** First and last base-expiry day a config covers: its exact range when set, else whole years. */
+export function configRange(c: Pick<BacktestConfig, 'startYear' | 'endYear' | 'fromDay' | 'toDay'>): { from: Day; to: Day } {
+  return { from: c.fromDay ?? `${c.startYear}-01-01`, to: c.toDay ?? `${c.endYear}-12-31` };
 }
 
 /**
@@ -57,8 +79,9 @@ export async function runBacktest(opts: {
   };
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
   const lastDay = addDays(today, -1);
-  const from = `${config.startYear}-01-01`;
-  const to = `${config.endYear}-12-31` < lastDay ? `${config.endYear}-12-31` : lastDay;
+  const range = configRange(config);
+  const from = range.from;
+  const to = range.to < lastDay ? range.to : lastDay;
   const maxIndex = Math.max(0, ...rules.map((r) => r.expiryIndex));
 
   // Later-expiry legs need expiries past the range's end.
@@ -128,6 +151,15 @@ export async function runBacktest(opts: {
         problem = `No ${r.type === 'FUT' ? 'futures contract' : `${r.type} strikes`} ${provider.quotedOn ? `priced on ${entryDay}` : 'listed'} for ${expiry}`;
         break;
       }
+      const tol = config.strikeTolerance;
+      if (tol && (r.type === 'CE' || r.type === 'PE')) {
+        const target = config.strikeMode === 'pct' ? spot * (1 + r.offsetPct) : spot + r.offsetPts;
+        const allowed = spot * Math.max(tol.abs, tol.rel * Math.abs(target / spot - 1));
+        if (Math.abs(contract.strike - target) > allowed + 1e-9) {
+          problem = `No ${r.type} strike near the target ${provider.quotedOn ? `priced on ${entryDay}` : 'listed'} for ${expiry} (nearest is ${(((contract.strike - target) / spot) * 100).toFixed(1)}% of spot away)`;
+          break;
+        }
+      }
       planned.push({ rule: r, contract, qty: r.lots * (contract.lotSize ?? r.lotSize), bars: [] });
     }
     check();
@@ -146,7 +178,8 @@ export async function runBacktest(opts: {
       entryDay,
       timeExitDay: timeExitDay && timeExitDay > entryDay ? timeExitDay : null,
       legs: planned,
-      underlying,
+      // Only the trade's own window, found by binary search: a long run doesn't rescan all history per trade.
+      underlying: underlying.slice(firstBarOn(underlying, entryDay), firstBarOn(underlying, addDays(E, 1))),
       interval: config.interval,
       config,
     });

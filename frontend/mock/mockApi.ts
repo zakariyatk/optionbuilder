@@ -540,24 +540,12 @@ export function mockApi(base: string): Plugin {
               analytics: false,
               token: { user_name: 'Demo (mock data)', issued_at: now, expires_at: now + 3_600_000 },
               loginUrl: null,
-              // MOCK_ZERODHA=0 shows the app with Zerodha not configured.
-              ...(process.env.MOCK_ZERODHA === '0'
-                ? { marginBroker: 'upstox' }
-                : {
-                    marginBroker: 'zerodha',
-                    zerodha: {
-                      configured: true,
-                      authenticated: true,
-                      token: { user_name: 'Demo (mock data)', issued_at: now, expires_at: now + 3_600_000 },
-                      loginUrl: '/api/auth/zerodha/login',
-                    },
-                  }),
             });
-          case '/zerodha/pnl/history':
+          case '/pnl/history':
             // No uploads in the demo: the history view shows its empty state and upload panel.
             return send({ days: [], autoSince: null, autoDays: 0, coverage: {}, uploads: [], unmatched: {}, expired: {}, multipliers: {}, statements: [] });
-          case '/zerodha/pnl':
-            return send(mockZerodhaPnl(now));
+          case '/pnl':
+            return send(mockBrokerPnl(now));
           case '/symbols':
             return send(SYMBOLS);
           case '/spot': {
@@ -569,8 +557,12 @@ export function mockApi(base: string): Plugin {
             }
             return send(fixture('spot'));
           }
-          case '/option-chain':
-            return send(freshChain());
+          case '/option-chain': {
+            // The recorded rows stand in for any listed expiry that is asked for.
+            const fresh = freshChain() as { expiryDates: string[]; expiry: string };
+            const want = url.searchParams.get('expiry');
+            return send(want && fresh.expiryDates.includes(want) ? { ...fresh, expiry: want } : fresh);
+          }
           case '/us/option-chain':
             if (process.env.MOCK_US_CHAIN_FAIL === '1') return send({ error: 'Failed to fetch US option chain', detail: 'mock failure' }, 502);
             return send(mockUsChain(url.searchParams.get('symbol') ?? 'US:SPY', url.searchParams.get('expiry')));
@@ -592,8 +584,8 @@ export function mockApi(base: string): Plugin {
   };
 }
 
-/** A small Zerodha account for the P&L Report page: F&O positions (one closed today) and holdings. */
-function mockZerodhaPnl(now: number) {
+/** A small Upstox account for the P&L Report page: F&O positions (one closed today) and holdings. */
+function mockBrokerPnl(now: number) {
   const wiggle = (v: number) => Math.round(v * (1 + (Math.random() - 0.5) * 0.002) * 100) / 100;
   const pos = (symbol: string, exchange: string, product: string, quantity: number, average: number, close: number, realised: number) => {
     const last = quantity === 0 ? close : wiggle(close);
@@ -602,16 +594,16 @@ function mockZerodhaPnl(now: number) {
     return { symbol, exchange, segment: exchange === 'MCX' ? 'commodity' : exchange === 'NFO' ? 'fo' : 'equity', product, quantity, buyQty: Math.max(quantity, 0), buyAvg: average, sellQty: Math.max(-quantity, 0), sellAvg: average, average, last, pnl: Math.round((realised + unrealised) * 100) / 100, realised, unrealised, m2m };
   };
   const positions = [
-    pos('NIFTY25N2524500CE', 'NFO', 'NRML', -75, 182.4, 141.3, 0),
-    pos('NIFTY25N2523800PE', 'NFO', 'NRML', -75, 96.1, 118.6, 0),
-    pos('BANKNIFTY25NOVFUT', 'NFO', 'NRML', 30, 51840, 52115, 0),
-    pos('NIFTY25D0224000PE', 'NFO', 'NRML', 0, 64.2, 58.9, -2185),
-    pos('RELIANCE', 'NSE', 'MIS', 0, 2954, 2961.5, 1240),
-    pos('SBIN', 'NSE', 'MIS', 0, 812.4, 809.1, -660),
-    pos('TATASTEEL', 'NSE', 'CNC', 200, 148.6, 151.2, 0),
-    pos('GOLD25DECFUT', 'MCX', 'NRML', 1, 76420, 76880, 0),
-    pos('CRUDEOIL25DEC5600CE', 'MCX', 'NRML', -100, 182, 151.5, 0),
-    pos('SILVERM25NOVFUT', 'MCX', 'NRML', 0, 91240, 90810, -2150),
+    pos('NIFTY25N2524500CE', 'NFO', 'Delivery', -75, 182.4, 141.3, 0),
+    pos('NIFTY25N2523800PE', 'NFO', 'Delivery', -75, 96.1, 118.6, 0),
+    pos('BANKNIFTY25NOVFUT', 'NFO', 'Delivery', 30, 51840, 52115, 0),
+    pos('NIFTY25D0224000PE', 'NFO', 'Delivery', 0, 64.2, 58.9, -2185),
+    pos('RELIANCE', 'NSE', 'Intraday', 0, 2954, 2961.5, 1240),
+    pos('SBIN', 'NSE', 'Intraday', 0, 812.4, 809.1, -660),
+    pos('TATASTEEL', 'NSE', 'Delivery', 200, 148.6, 151.2, 0),
+    pos('GOLD25DECFUT', 'MCX', 'Delivery', 1, 76420, 76880, 0),
+    pos('CRUDEOIL25DEC5600CE', 'MCX', 'Delivery', -100, 182, 151.5, 0),
+    pos('SILVERM25NOVFUT', 'MCX', 'Delivery', 0, 91240, 90810, -2150),
   ];
   const hold = (symbol: string, quantity: number, average: number, close: number) => {
     const last = wiggle(close * 1.004);

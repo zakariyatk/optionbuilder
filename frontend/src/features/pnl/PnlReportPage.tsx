@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, ExternalLink, RefreshCw } from 'lucide-react';
-import { api, ZERODHA_LOGIN_URL } from '../../api/client';
-import type { AuthStatus, ZerodhaFunds, ZerodhaPnl } from '../../api/types';
+import { api, UPSTOX_LOGIN_URL } from '../../api/client';
+import type { AuthStatus, BrokerFunds, BrokerPnl } from '../../api/types';
 import { Button, Card, CardHeader, Notice, Skeleton, Stat, type Tone } from '../../components/ui';
 import { istToday, pnlBySegment, positionSegment, presetRange, RANGES, SEGMENTS, topMovers, type RangeId, type Segment, type SegmentPnl } from '../../domain/pnl';
 import { useAsync } from '../../hooks/useAsync';
@@ -41,7 +41,7 @@ function Breakdown({ title, realised, unrealised, today }: { title: string; real
 }
 
 /**
- * P&L Report: live profit and loss straight from the Zerodha account, split
+ * P&L Report: live profit and loss straight from the Upstox account, split
  * into Equity, F&O and Commodity — an overview of all three, then a section
  * per segment with its figures, its biggest movers, funds and every row.
  */
@@ -101,32 +101,31 @@ export function PnlReportPage({ broker }: { broker: AuthStatus | null }) {
 
 const dateInput = 'rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1 text-xs pointer-coarse:min-h-9';
 
-/** Today: live from the Zerodha account (needs today's Zerodha login). */
+/** Today: live from the Upstox account (needs today's Upstox login; the analytics token can't read accounts). */
 function LivePnl({ broker, view, setView }: { broker: AuthStatus | null; view: View; setView: (v: View) => void }) {
-  const z = broker?.zerodha;
-  const connected = !!z?.authenticated;
-  const state = useAsync(() => api.zerodhaPnl(), [connected], { pollMs: PNL_POLL_MS, enabled: connected });
+  const connected = !!broker?.authenticated;
+  const state = useAsync(() => api.livePnl(), [connected], { pollMs: PNL_POLL_MS, enabled: connected });
 
-  if (broker && !z?.configured) {
+  if (broker && !broker.configured) {
     return (
       <Card className="px-4 py-10 text-center text-sm text-[var(--text-secondary)]">
-        The P&amp;L report reads your Zerodha account. Add <code>kite_api_key</code> and <code>kite_api_secret</code> to the server config to turn it on.
+        The P&amp;L report reads your Upstox account. Add <code>upstox_api_key</code> and <code>upstox_api_secret</code> to the server config to turn it on.
       </Card>
     );
   }
 
-  const loginExpired = state.error !== null && state.error.includes('ZERODHA_NOT_AUTHENTICATED');
+  const loginExpired = state.error !== null && state.error.includes('NOT_AUTHENTICATED');
   if (!connected || loginExpired) {
     return (
       <Card className="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-[var(--text-secondary)]">
-        <p>{loginExpired ? 'Your Zerodha login has expired (they end at 6:00 AM daily).' : 'Connect Zerodha to see your live P&L.'}</p>
+        <p>{loginExpired ? 'Your Upstox login has expired (they end at 3:30 AM daily).' : 'Connect Upstox to see your live P&L.'}</p>
         <a
-          href={ZERODHA_LOGIN_URL}
+          href={UPSTOX_LOGIN_URL}
           target="_blank"
           rel="noreferrer"
           className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[var(--series-blue)] px-4 py-2 font-medium text-white"
         >
-          Connect Zerodha
+          Connect Upstox
           <ExternalLink size={16} aria-hidden="true" />
         </a>
         <p className="text-xs text-[var(--text-muted)]">Opens in a new tab. Come back here when it says connected.</p>
@@ -161,7 +160,7 @@ function LivePnl({ broker, view, setView }: { broker: AuthStatus | null; view: V
         </div>
       </div>
       <p className="-mt-2 text-xs text-[var(--text-muted)]">
-        Live from your Zerodha account{z?.token?.user_name ? ` (${z.token.user_name})` : ''}
+        Live from your Upstox account{broker?.token?.user_name ? ` (${broker.token.user_name})` : ''}
         {data ? ` · updated ${new Date(data.at).toLocaleTimeString('en-IN')}` : ''}
       </p>
 
@@ -180,7 +179,7 @@ function LivePnl({ broker, view, setView }: { broker: AuthStatus | null; view: V
           <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
             Realised P&amp;L is booked on quantity closed today; unrealised is on what is still open — for holdings, against your average buy price.
             &ldquo;Today&rdquo; is the move since yesterday&apos;s close (M2M for positions, day change for holdings). Currency derivatives sit under
-            F&amp;O. Older statements (tax P&amp;L, past financial years) are only in Zerodha Console — Kite Connect has no API for them.
+            F&amp;O. Older statements (tax P&amp;L, past financial years) aren&apos;t in Upstox&apos;s API: pick a past date range to see auto-saved days and uploaded tradebooks.
           </p>
         </>
       )}
@@ -188,11 +187,11 @@ function LivePnl({ broker, view, setView }: { broker: AuthStatus | null; view: V
   );
 }
 
-/** Zerodha keeps funds in two segments: equity (which also pays for F&O) and commodity. */
-function fundsFor(data: ZerodhaPnl, s: Segment): { funds: ZerodhaFunds; note?: string } | null {
+/** Upstox keeps funds in two segments: equity (which also pays for F&O) and commodity. */
+function fundsFor(data: BrokerPnl, s: Segment): { funds: BrokerFunds; note?: string } | null {
   const f = s === 'commodity' ? data.funds?.commodity : data.funds?.equity;
   if (!f) return null;
-  return { funds: f, note: s === 'commodity' ? undefined : 'Zerodha’s equity funds — shared by equity and F&O.' };
+  return { funds: f, note: s === 'commodity' ? undefined : 'Upstox equity funds — shared by equity and F&O.' };
 }
 
 function Overview({ segs, onPick }: { segs: Record<Segment, SegmentPnl>; onPick: (s: Segment) => void }) {
@@ -256,7 +255,7 @@ function Overview({ segs, onPick }: { segs: Record<Segment, SegmentPnl>; onPick:
   );
 }
 
-function SegmentSection({ seg, data, funds }: { seg: SegmentPnl; data: ZerodhaPnl; funds: { funds: ZerodhaFunds; note?: string } | null }) {
+function SegmentSection({ seg, data, funds }: { seg: SegmentPnl; data: BrokerPnl; funds: { funds: BrokerFunds; note?: string } | null }) {
   const meta = SEGMENTS.find((s) => s.id === seg.segment)!;
   const positions = data.positions.filter((p) => positionSegment(p) === seg.segment);
   const holdings = seg.segment === 'equity' ? data.holdings : [];
@@ -356,7 +355,7 @@ function SegmentSection({ seg, data, funds }: { seg: SegmentPnl; data: ZerodhaPn
 }
 
 /** Every row of a segment: a table on wide screens, a compact list on phones. */
-function Rows({ positions, holdings }: { positions: ZerodhaPnl['positions']; holdings: ZerodhaPnl['holdings'] }) {
+function Rows({ positions, holdings }: { positions: BrokerPnl['positions']; holdings: BrokerPnl['holdings'] }) {
   type Row = { key: string; symbol: string; exchange: string; kind: string; qty: string; avg: number; ltp: number; realised: number; unrealised: number; today: number; pnl: number; muted: boolean };
   const rows: Row[] = [
     ...positions.map((p) => ({
@@ -456,7 +455,7 @@ function Rows({ positions, holdings }: { positions: ZerodhaPnl['positions']; hol
 }
 
 /** Every row of every segment as one CSV, for a spreadsheet or the accountant. */
-function downloadCsv(data: ZerodhaPnl): void {
+function downloadCsv(data: BrokerPnl): void {
   const cell = (v: string | number) => (typeof v === 'number' ? String(v) : `"${v.replace(/"/g, '""')}"`);
   const lines: (string | number)[][] = [
     ['Segment', 'Type', 'Instrument', 'Exchange', 'Product', 'Quantity', 'Average', 'LTP', 'Invested', 'Current', 'Realised', 'Unrealised', 'Today', 'P&L'],
@@ -467,7 +466,7 @@ function downloadCsv(data: ZerodhaPnl): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `zerodha-pnl-${new Date(data.at).toISOString().slice(0, 10)}.csv`;
+  a.download = `upstox-pnl-${new Date(data.at).toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }

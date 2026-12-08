@@ -87,9 +87,17 @@ export type StrikeMode = 'pct' | 'points';
 export type ExpiryFilter = 'all' | 'monthly' | 'weekly';
 
 export interface ExitSettings {
-  /** A. Always on: whatever is still open on the base expiry settles there. */
-  target: { on: boolean; amount: number };
-  stop: { on: boolean; amount: number };
+  /**
+   * B. Target on total P&L (before costs). `amount` is money, or with mode 'creditPct' a % of the
+   * credit received at entry (book profit once that much of the premium has been earned).
+   * A (expiry) is always on: whatever is still open on the base expiry settles there.
+   */
+  target: { on: boolean; amount: number; mode?: 'amount' | 'creditPct' };
+  /**
+   * C. Stop on total P&L (before costs). `amount` is money, or with mode 'creditMultiple' a multiple of
+   * the entry credit that the position's premium may reach (2 = exit when it costs twice the credit to close).
+   */
+  stop: { on: boolean; amount: number; mode?: 'amount' | 'creditMultiple' };
   time: { on: boolean; daysBefore: number };
   premium: {
     on: boolean;
@@ -122,9 +130,20 @@ export interface BacktestConfig {
   expiryFilter: ExpiryFilter;
   /** Expiries the user unticked. */
   excluded: Day[];
+  /** Only base expiries in these calendar months (1–12), e.g. [12] for December cycles. All when absent. */
+  expiryMonths?: number[];
+  /** Exact date range of base expiries; narrows startYear / endYear when set. */
+  fromDay?: Day;
+  toDay?: Day;
   /** Enter this many calendar days before the base expiry (on the last trading day on or before it). */
   entryDaysBefore: number;
   strikeMode: StrikeMode;
+  /**
+   * How far the strike used may be from the rule's target, as a fraction of spot: the larger of `abs`
+   * and `rel` × the rule's own distance from spot. Past that the expiry is skipped rather than traded
+   * at a different distance. No limit when absent.
+   */
+  strikeTolerance?: { abs: number; rel: number };
   /** Skip an expiry whose entry falls before the previous trade has closed. */
   oneAtATime: boolean;
   /** Capital per trade, for return %. */
@@ -178,8 +197,11 @@ export interface Trade {
   holdingDays: number;
   /** Data caveats for this trade: stale prices, settlement at intrinsic, etc. */
   notes: string[];
-  /** Mark-to-market net P&L (after costs paid so far) at the close of each day held. */
-  marks: { d: Day; v: number }[];
+  /**
+   * Mark-to-market net P&L (after costs paid so far) at the close of each day held, with each leg's
+   * price used for that mark (`p`, in leg order; the last traded price when a leg didn't trade).
+   */
+  marks: { d: Day; v: number; p?: number[] }[];
 }
 
 export interface SkippedExpiry {

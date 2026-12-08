@@ -18,7 +18,10 @@ import { buildFromTemplate, type StrategyTemplate } from './domain/templates';
 import type { LegAction } from './domain/types';
 import { AlertMonitor } from './features/alerts/AlertMonitor';
 import { BuilderPage, MarketSwitch } from './features/builder/BuilderPage';
-import { INDIA_VIEW } from './features/builder/market';
+import { INDIA_VIEW, MarketContext, usView } from './features/builder/market';
+import { useDiscoveryImport } from './features/discovery/importToBuilder';
+import { useDiscovery } from './features/discovery/store';
+import { BuilderViewSwitch } from './features/discovery/ViewSwitch';
 import { NseSymbolSelect } from './features/builder/SymbolPickers';
 import { UsBuilder } from './features/builder/UsBuilder';
 import { isUs } from './lib/markets';
@@ -34,6 +37,8 @@ import { confirmDialog } from './lib/dialog';
 import { loadBuilderMarket, saveBuilderMarket, useStrategy, useUsStrategy, type BuilderMarket } from './store/strategy';
 
 const PAGE_KEY = 'option-builder-tab';
+const DiscoveryPage = lazy(() => import('./features/discovery/DiscoveryPage').then((m) => ({ default: m.DiscoveryPage })));
+const US_VIEW = usView(0);
 
 // The chart engine is large, so its page loads only when opened.
 const ChartPage = lazy(() => import('./features/chart/ChartPage').then((m) => ({ default: m.ChartPage })));
@@ -166,11 +171,13 @@ function Workspace({ showLogout, onLogout }: { showLogout: boolean; onLogout: ()
   const { status: broker } = useBrokerStatus();
   // Live NSE data: today's Upstox login, or the 1-year analytics token on the server.
   const brokerConnected = !!(broker?.authenticated || broker?.marketData);
-  // Broker margin needs today's login with the margin broker: Zerodha when configured, else Upstox.
-  const brokerSession = broker?.marginBroker === 'zerodha' ? !!broker.zerodha?.authenticated : !!broker?.authenticated;
+  // Broker margin needs today's Upstox login.
+  const brokerSession = !!broker?.authenticated;
   const marketPage = MARKET_PAGES.includes(route.page);
   const spotState = useSpot(symbol);
-  const indiaBuilder = route.page === 'builder' && builderMarket === 'IN';
+  const builderView = useDiscovery((s) => s.view);
+  const discovering = route.page === 'builder' && builderView === 'discovery';
+  const indiaBuilder = route.page === 'builder' && builderMarket === 'IN' && !discovering;
   const chainState = useOptionChain(symbol, expiry, brokerConnected && (indiaBuilder || route.page === 'chain'));
   const chain = chainState.data;
   const { margin: brokerMargin, loading: marginLoading } = useBrokerMargin(legs, brokerSession && indiaBuilder);
@@ -219,6 +226,21 @@ function Workspace({ showLogout, onLogout }: { showLogout: boolean; onLogout: ()
   const spot = spotState.data?.price ?? chain?.underlyingValue ?? null;
   const effectiveLot = chain?.lotSize ?? lotSize;
   const activeExpiry = expiry ?? chain?.expiry ?? null;
+
+  useDiscoveryImport({
+    market: 'IN',
+    active: indiaBuilder,
+    symbol,
+    setSymbol: (s) => setSymbol(s, symbols.find((x) => x.symbol === s)?.lotSize ?? lotSize),
+    chain: chain ?? null,
+    chainLoading: chainState.loading,
+    spot,
+    lotSize: effectiveLot,
+    strikeStep: (sp) => INDIA_VIEW.strikeStep(symbol, sp),
+    setExpiry,
+    replaceLegs,
+    onNotice: setNotice,
+  });
 
   const metrics = useMemo(() => strategyMetrics(legs, spot ?? 0, symbol), [legs, spot, symbol]);
   const fallbackIv = useMemo(() => atmIv(chain?.rows ?? [], spot), [chain, spot]);
@@ -519,7 +541,19 @@ function Workspace({ showLogout, onLogout }: { showLogout: boolean; onLogout: ()
           </section>
         )}
 
-        {route.page === 'builder' && builderMarket === 'US' && (
+        {route.page === 'builder' && <BuilderViewSwitch />}
+
+        {discovering && (
+          <ErrorBoundary label="New Discovery">
+            <MarketContext.Provider value={builderMarket === 'US' ? US_VIEW : INDIA_VIEW}>
+              <Suspense fallback={<Card className="p-4 text-sm text-[var(--text-muted)]">Loading New Discovery…</Card>}>
+                <DiscoveryPage marketSwitch={<MarketSwitch value={builderMarket} onChange={setBuilderMarket} />} />
+              </Suspense>
+            </MarketContext.Provider>
+          </ErrorBoundary>
+        )}
+
+        {route.page === 'builder' && builderMarket === 'US' && !discovering && (
           <UsBuilder marketSwitch={<MarketSwitch value="US" onChange={setBuilderMarket} />} onNotice={setNotice} />
         )}
 

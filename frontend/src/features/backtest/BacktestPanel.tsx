@@ -357,13 +357,28 @@ export function BacktestPanel({
               excluded={excluded}
               onChange={setExcluded}
             />
+            {(settings.expiryMonths?.length || settings.fromDay || settings.toDay || settings.strikeTolerance) && (
+              <p className="text-[11px] text-[var(--text-muted)]">
+                From New Discovery:
+                {settings.expiryMonths?.length ? ` only ${settings.expiryMonths.map((m) => MONTHS[m - 1]).join(', ')} expiries;` : ''}
+                {settings.fromDay || settings.toDay ? ` ${settings.fromDay ?? '…'} to ${settings.toDay ?? '…'} (over the years above);` : ''}
+                {settings.strikeTolerance ? ' an expiry is skipped when no strike is listed near the tested distance.' : ''}{' '}
+                <button
+                  type="button"
+                  className="text-[var(--series-blue)] hover:underline"
+                  onClick={() => set({ expiryMonths: undefined, fromDay: undefined, toDay: undefined, strikeTolerance: undefined })}
+                >
+                  Clear
+                </button>
+              </p>
+            )}
           </Section>
 
           <Section title="Entry & strikes" summary={`enter ${config.entryDaysBefore}d before expiry · ${config.strikeMode === 'pct' ? 'same % from spot' : 'same points from spot'} · ${money(config.capital)} capital`}>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <label className={field}>
                 Enter, days before expiry
-                <input className={input} type="number" min={1} max={120} value={config.entryDaysBefore} onChange={(e) => set({ entryDaysBefore: num(e.target.value, 1) })} />
+                <input className={input} type="number" min={1} max={400} value={config.entryDaysBefore} onChange={(e) => set({ entryDaysBefore: num(e.target.value, 1) })} />
               </label>
               <label className={field}>
                 Strike rule
@@ -396,13 +411,35 @@ export function BacktestPanel({
             <ExitRow label="A. Expiry exit" hint="Always on: whatever is still open settles at the expiry settlement price (intrinsic value from the underlying close).">
               <input type="checkbox" checked disabled aria-label="Expiry exit (always on)" />
             </ExitRow>
-            <ExitRow label="B. Target profit" hint="Close everything once total P&L (before costs) reaches the target at a bar’s close.">
+            <ExitRow
+              label="B. Target profit"
+              hint="Close everything once total P&L (before costs) reaches the target at a bar’s close: a fixed amount, or a % of the credit received at entry (credit strategies)."
+            >
               <input type="checkbox" checked={config.exits.target.on} onChange={(e) => set({ exits: { ...settings.exits, target: { ...settings.exits.target, on: e.target.checked } } })} aria-label="Target profit on" />
-              <MoneyInput sym={mk.currencySymbol} value={config.exits.target.amount} disabled={!config.exits.target.on} onChange={(v) => set({ exits: { ...settings.exits, target: { ...settings.exits.target, amount: v } } })} />
+              <ModeAmount
+                sym={mk.currencySymbol}
+                value={config.exits.target.amount}
+                mode={config.exits.target.mode === 'creditPct' ? 'credit' : 'amount'}
+                creditLabel="% of credit"
+                disabled={!config.exits.target.on}
+                label="Target profit"
+                onChange={(amount, m) => set({ exits: { ...settings.exits, target: { ...settings.exits.target, amount, mode: m === 'credit' ? 'creditPct' : 'amount' } } })}
+              />
             </ExitRow>
-            <ExitRow label="C. Stop loss" hint="Close everything once total P&L (before costs) falls to −this at a bar’s close. Individual legs are checked under E.">
+            <ExitRow
+              label="C. Stop loss"
+              hint="Close everything once total P&L (before costs) falls to −this at a bar’s close, or once the position’s premium reaches this multiple of the entry credit (2× = it costs twice the credit to close). Individual legs are checked under E."
+            >
               <input type="checkbox" checked={config.exits.stop.on} onChange={(e) => set({ exits: { ...settings.exits, stop: { ...settings.exits.stop, on: e.target.checked } } })} aria-label="Stop loss on" />
-              <MoneyInput sym={mk.currencySymbol} value={config.exits.stop.amount} disabled={!config.exits.stop.on} onChange={(v) => set({ exits: { ...settings.exits, stop: { ...settings.exits.stop, amount: v } } })} />
+              <ModeAmount
+                sym={mk.currencySymbol}
+                value={config.exits.stop.amount}
+                mode={config.exits.stop.mode === 'creditMultiple' ? 'credit' : 'amount'}
+                creditLabel="× credit"
+                disabled={!config.exits.stop.on}
+                label="Stop loss"
+                onChange={(amount, m) => set({ exits: { ...settings.exits, stop: { ...settings.exits.stop, amount, mode: m === 'credit' ? 'creditMultiple' : 'amount' } } })}
+              />
             </ExitRow>
             <ExitRow label="D. Time-based exit" hint="Close everything at the close of the last trading day on or before this many days before expiry.">
               <input type="checkbox" checked={config.exits.time.on} onChange={(e) => set({ exits: { ...settings.exits, time: { ...settings.exits.time, on: e.target.checked } } })} aria-label="Time exit on" />
@@ -515,8 +552,8 @@ export function BacktestPanel({
 
 function exitSummary(c: BacktestConfig, money: (v: number) => string): string {
   const on = ['expiry'];
-  if (c.exits.target.on) on.push(`target ${money(c.exits.target.amount)}`);
-  if (c.exits.stop.on) on.push(`stop ${money(c.exits.stop.amount)}`);
+  if (c.exits.target.on) on.push(`target ${c.exits.target.mode === 'creditPct' ? `${c.exits.target.amount}% of credit` : money(c.exits.target.amount)}`);
+  if (c.exits.stop.on) on.push(`stop ${c.exits.stop.mode === 'creditMultiple' ? `${c.exits.stop.amount}× credit` : money(c.exits.stop.amount)}`);
   if (c.exits.time.on) on.push(`exit ${c.exits.time.daysBefore}d before`);
   if (c.exits.premium.on) on.push('premium');
   return on.join(' · ');
@@ -546,19 +583,40 @@ function ExitRow({ label, hint, children }: { label: string; hint: string; child
   );
 }
 
-function MoneyInput({ sym, value, disabled, onChange }: { sym: string; value: number; disabled: boolean; onChange: (v: number) => void }) {
+/** A target / stop level: money, or relative to the entry credit. */
+function ModeAmount({
+  sym,
+  value,
+  mode,
+  creditLabel,
+  disabled,
+  label,
+  onChange,
+}: {
+  sym: string;
+  value: number;
+  mode: 'amount' | 'credit';
+  creditLabel: string;
+  disabled: boolean;
+  label: string;
+  onChange: (amount: number, mode: 'amount' | 'credit') => void;
+}) {
   return (
-    <span className="flex items-center gap-1 text-xs">
-      {sym}
+    <span className="flex flex-wrap items-center gap-1 text-xs">
       <input
-        className={`${inputBase} w-28`}
+        className={`${inputBase} w-24`}
         type="number"
         min={0}
         step="any"
         value={value}
         disabled={disabled}
-        onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0))}
+        aria-label={`${label} level`}
+        onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0), mode)}
       />
+      <select className={`${inputBase} w-auto`} value={mode} disabled={disabled} aria-label={`${label} unit`} onChange={(e) => onChange(value, e.target.value as 'amount' | 'credit')}>
+        <option value="amount">{sym} amount</option>
+        <option value="credit">{creditLabel}</option>
+      </select>
     </span>
   );
 }

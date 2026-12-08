@@ -1,4 +1,4 @@
-import type { PnlHistoryDay, ZerodhaPnl, ZerodhaPosition } from '../api/types';
+import type { PnlHistoryDay, BrokerPnl, BrokerPosition } from '../api/types';
 
 /** The P&L Report's three sections. */
 export type Segment = 'equity' | 'fo' | 'commodity';
@@ -17,7 +17,7 @@ export function segmentOf(exchange: string): Segment {
   return 'equity';
 }
 
-export const positionSegment = (p: ZerodhaPosition): Segment => p.segment ?? segmentOf(p.exchange);
+export const positionSegment = (p: BrokerPosition): Segment => p.segment ?? segmentOf(p.exchange);
 
 /** One instrument's contribution, positions and holdings alike. */
 export interface PnlItem {
@@ -60,7 +60,7 @@ function empty(segment: Segment): SegmentPnl {
  * equity: their P&L against average cost is unrealised, their day change is
  * today's move.
  */
-export function pnlBySegment(data: Pick<ZerodhaPnl, 'positions' | 'holdings'>): Record<Segment, SegmentPnl> {
+export function pnlBySegment(data: Pick<BrokerPnl, 'positions' | 'holdings'>): Record<Segment, SegmentPnl> {
   const out: Record<Segment, SegmentPnl> = { equity: empty('equity'), fo: empty('fo'), commodity: empty('commodity') };
 
   for (const p of data.positions) {

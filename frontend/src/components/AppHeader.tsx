@@ -1,54 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ExternalLink, Grip, ListChecks, LogOut, Moon, Star, Sun } from 'lucide-react';
-import { UPSTOX_LOGIN_URL, ZERODHA_LOGIN_URL } from '../api/client';
+import { UPSTOX_LOGIN_URL } from '../api/client';
 import type { AuthStatus } from '../api/types';
 import { useTheme } from '../hooks/useTheme';
 import { MOBILE_TABS, NAV, PAGE_ICONS, PAGE_LABELS, SIDEBAR, type NavItem, type PageId, type Route } from './tabs';
 import { Logo } from './Logo';
 import { Dot } from './ui';
 import { useRail } from '../store/rail';
-
-/** Zerodha serves margin only; market data stays on Upstox (see UpstoxBadge). */
-function ZerodhaBadge({ status }: { status: AuthStatus | null }) {
-  const z = status?.zerodha;
-  if (!z?.configured) return null;
-  if (z.authenticated) {
-    const expires = z.token?.expires_at
-      ? new Date(z.token.expires_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
-      : null;
-    return (
-      <span
-        className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]"
-        title={expires ? `Zerodha session (broker margin) valid until ${expires}` : 'Broker margin via Zerodha'}
-      >
-        <Dot color="var(--good)" />
-        Zerodha
-      </span>
-    );
-  }
-  return (
-    <a
-      href={ZERODHA_LOGIN_URL}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium hover:opacity-85 pointer-coarse:min-h-10"
-      style={{ background: 'var(--good-fill)', color: 'var(--good-text)' }}
-      title="Log in to Zerodha for real broker margin"
-    >
-      Connect Zerodha
-      <ExternalLink size={12} aria-hidden="true" />
-    </a>
-  );
-}
-
-function BrokerBadge({ status }: { status: AuthStatus | null }) {
-  return (
-    <span className="flex flex-wrap items-center gap-2">
-      <UpstoxBadge status={status} />
-      <ZerodhaBadge status={status} />
-    </span>
-  );
-}
 
 function UpstoxBadge({ status }: { status: AuthStatus | null }) {
   if (status?.authenticated) {
@@ -73,8 +31,7 @@ function UpstoxBadge({ status }: { status: AuthStatus | null }) {
           <Dot color="var(--good)" />
           Live data
         </span>
-        {/* With Zerodha serving margin, the Upstox login adds nothing over the analytics token. */}
-        {status.configured && status.marginBroker !== 'zerodha' && (
+        {status.configured && (
           <a
             href={UPSTOX_LOGIN_URL}
             target="_blank"
@@ -444,7 +401,7 @@ function RightRail({
             <span className="min-w-0 truncate text-sm font-medium">{userName ?? 'ADD DOTS'}</span>
           </div>
           <div className="px-2.5 pb-1.5">
-            <BrokerBadge status={broker} />
+            <UpstoxBadge status={broker} />
           </div>
           <button type="button" role="menuitem" onClick={toggle} className={menuRow}>
             {theme === 'light' ? <Moon size={19} aria-hidden="true" className="shrink-0" /> : <Sun size={19} aria-hidden="true" className="shrink-0" />}
@@ -524,7 +481,7 @@ export function AppHeader({
                 <div className="border-b border-[var(--border)] px-3 py-2">
                   <div className="text-sm font-semibold">{userName ?? 'ADD DOTS'}</div>
                   <div className="mt-1">
-                    <BrokerBadge status={broker} />
+                    <UpstoxBadge status={broker} />
                   </div>
                 </div>
                 <button type="button" role="menuitem" onClick={toggle} className={accountItem}>

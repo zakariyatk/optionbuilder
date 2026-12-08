@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { ZerodhaHolding, ZerodhaPosition } from '../api/types';
+import type { BrokerHolding, BrokerPosition } from '../api/types';
 import { pnlBySegment, segmentOf, topMovers } from './pnl';
 
-const pos = (p: Partial<ZerodhaPosition>): ZerodhaPosition => ({
+const pos = (p: Partial<BrokerPosition>): BrokerPosition => ({
   symbol: 'X', exchange: 'NFO', product: 'NRML', quantity: 0, buyQty: 0, buyAvg: 0, sellQty: 0, sellAvg: 0,
   average: 0, last: 0, pnl: 0, realised: 0, unrealised: 0, m2m: 0, ...p,
 });
-const hold = (h: Partial<ZerodhaHolding>): ZerodhaHolding => ({
+const hold = (h: Partial<BrokerHolding>): BrokerHolding => ({
   symbol: 'H', exchange: 'NSE', quantity: 1, average: 0, last: 0, invested: 0, current: 0, pnl: 0, dayChange: 0, dayChangePct: 0, ...h,
 });
 
