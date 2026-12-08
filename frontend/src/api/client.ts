@@ -109,6 +109,9 @@ const get = <T>(path: string) => request<T>(path);
 const post = <T>(path: string, payload: unknown) =>
   request<T>(path, { method: 'POST', body: JSON.stringify(payload) });
 
+/** A backtest candle from the server: [unix seconds, open, high, low, close, exchange day]. */
+export type BacktestRow = [number, number, number, number, number, string];
+
 export const api = {
   session: () => get<Session>('/api/session'),
   login: (password: string) => post<{ ok: true }>('/api/login', { password }),
@@ -205,6 +208,17 @@ export const api = {
   futures: (symbol: string) =>
     get<{ symbol: string; contracts: FutureContract[] }>(`/api/futures?symbol=${encodeURIComponent(symbol)}`),
 
+  /** Backtester (Upstox Plus): expired expiries, their contracts, and traded candles as [t, o, h, l, c, day]. */
+  backtestExpiries: (symbol: string) => get<{ source: 'upstox' | 'demo'; expiries: string[] }>(`/api/backtest/expiries?symbol=${encodeURIComponent(symbol)}`),
+  backtestContracts: (symbol: string, expiry: string) =>
+    get<{ contracts: { key: string; type: 'CE' | 'PE' | 'FUT'; strike: number; expiry: string; lotSize: number | null; name: string }[] }>(
+      `/api/backtest/contracts?${new URLSearchParams({ symbol, expiry })}`,
+    ),
+  backtestUnderlying: (symbol: string, from: string, to: string, interval: string) =>
+    get<{ bars: BacktestRow[] }>(`/api/backtest/underlying?${new URLSearchParams({ symbol, from, to, interval })}`),
+  backtestCandles: (symbol: string, keys: string[], from: string, to: string, interval: string) =>
+    get<{ bars: Record<string, BacktestRow[]> }>(`/api/backtest/candles?${new URLSearchParams({ symbol, keys: keys.join(','), from, to, interval })}`),
+
   maxOi: (symbol: string) => get<MaxOiReport>(`/api/report/max-oi?symbol=${encodeURIComponent(symbol)}`),
   fiiDii: () => get<{ data: FiiDiiRow[] }>('/api/report/fii-dii'),
   globalMarkets: () => get<GlobalMarkets>('/api/report/global'),
@@ -213,6 +227,7 @@ export const api = {
 
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError && e.needsBrokerLogin) return 'Upstox session expired — reconnect to load live data.';
+  if (e instanceof ApiError && e.code === 'UPSTOX_PLUS_REQUIRED') return 'Upstox serves expired option contracts on the Upstox Plus plan only. Upgrade the connected Upstox account, or import historical prices as a CSV.';
   if (e instanceof Error) return e.message;
   return String(e);
 }

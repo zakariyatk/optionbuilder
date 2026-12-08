@@ -14,6 +14,13 @@ Live at <https://optionbuilder.adddots.com/>.
   (spreads, straddles, strangles, iron condor / butterfly) or by hand; options,
   futures and stock legs (covered calls).
 - **Payoff chart** – expiry and Black-Scholes target-date curves, breakevens, zoom/pan.
+- **Backtesting** – below the payoff chart: rebuilds the strategy on every chosen
+  historical expiry (same side, lots, % or points from spot, expiry in sequence) from
+  traded prices of expired NSE contracts (Upstox Expired Instruments API, needs Upstox
+  Plus), or from an imported CSV (any market, including the US). Expiry, target, stop,
+  time and per-leg premium exits; brokerage, charges and slippage; stats, equity /
+  annual / monthly / drawdown / trade charts, and a trade table with CSV / Excel export.
+  Never substitutes model prices: missing trades are skipped or flagged.
 - **Risk metrics** – max profit / loss, risk:reward, net credit/debit, live Upstox
   SPAN + exposure margin (or a labelled estimate), and Delta / Gamma / Theta / Vega.
 - **Saved strategies** – the working strategy survives reloads; name and save up to 50.

@@ -27,6 +27,7 @@ require_once __DIR__ . '/lib/oi.php';
 require_once __DIR__ . '/lib/portfolio.php';
 require_once __DIR__ . '/lib/sectors.php';
 require_once __DIR__ . '/lib/ai.php';
+require_once __DIR__ . '/lib/backtest.php';
 
 // Errors must never leak into a JSON body as HTML.
 ini_set('display_errors', '0');
@@ -416,6 +417,9 @@ try {
         }
         ob_json(['quotes' => array_map(static fn(string $s): array => $quotes[$s], $symbols)]);
     }
+
+    // Strategy backtester: expired contracts and their candles (Upstox Plus).
+    ob_backtest_route($path);
 
     if ($path === '/api/candles') {
         $symbol = strtoupper(ob_query('symbol') ?? '');

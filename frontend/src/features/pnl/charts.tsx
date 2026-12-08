@@ -100,12 +100,12 @@ export function DivergingBars({ rows, label }: { rows: BarRow[]; label: string }
 }
 
 /** One line of a tooltip: a name and its signed amount. */
-export function TipLine({ name, value }: { name: string; value: number }) {
+export function TipLine({ name, value, money = signedInr }: { name: string; value: number; money?: (v: number) => string }) {
   return (
     <div className="flex justify-between gap-4">
       <span className="text-[var(--text-muted)]">{name}</span>
       <span className="tabular font-medium" style={{ color: textColor(value) }}>
-        {signedInr(value)}
+        {money(value)}
       </span>
     </div>
   );
@@ -153,7 +153,7 @@ export interface ColumnRow {
  * Hover or focus a column for its breakdown; the largest gain and loss are
  * labelled on the axis so the scale reads without gridlines.
  */
-export function ColumnBars({ rows, label, height = 168 }: { rows: ColumnRow[]; label: string; height?: number }) {
+export function ColumnBars({ rows, label, height = 168, money = signedInr }: { rows: ColumnRow[]; label: string; height?: number; money?: (v: number) => string }) {
   const box = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ i: number; x: number } | null>(null);
   const maxPos = Math.max(0, ...rows.map((r) => r.value));
@@ -171,8 +171,8 @@ export function ColumnBars({ rows, label, height = 168 }: { rows: ColumnRow[]; l
     <div ref={box} className="relative text-[10px]" onMouseLeave={() => setTip(null)}>
       <div className="flex">
         <div className="tabular flex w-16 shrink-0 flex-col justify-between pr-2 text-right text-[var(--text-muted)]" style={{ height }} aria-hidden="true">
-          <span>{maxPos > 0 ? signedInr(maxPos) : ''}</span>
-          <span>{maxNeg > 0 ? signedInr(-maxNeg) : ''}</span>
+          <span>{maxPos > 0 ? money(maxPos) : ''}</span>
+          <span>{maxNeg > 0 ? money(-maxNeg) : ''}</span>
         </div>
         <div className="relative min-w-0 flex-1" style={{ height }} role="list" aria-label={label}>
           <span className="absolute inset-x-0 h-px bg-[var(--border-strong)]" style={{ top: zeroY }} aria-hidden="true" />
@@ -185,7 +185,7 @@ export function ColumnBars({ rows, label, height = 168 }: { rows: ColumnRow[]; l
                   key={r.key}
                   role="listitem"
                   tabIndex={0}
-                  aria-label={`${r.label}: ${signedInr(r.value)}`}
+                  aria-label={`${r.label}: ${money(r.value)}`}
                   className="relative min-w-px flex-1 cursor-default rounded-sm outline-none hover:bg-[var(--surface-sunken)] focus-visible:bg-[var(--surface-sunken)] focus-visible:ring-2 focus-visible:ring-[var(--series-blue)]"
                   onMouseEnter={(e) => show(i, e.currentTarget)}
                   onFocus={(e) => show(i, e.currentTarget)}
@@ -230,7 +230,7 @@ export function ColumnBars({ rows, label, height = 168 }: { rows: ColumnRow[]; l
           role="tooltip"
         >
           <div className="mb-0.5 font-semibold">{rows[tip.i].label}</div>
-          {rows[tip.i].detail ?? <TipLine name="Realised" value={rows[tip.i].value} />}
+          {rows[tip.i].detail ?? <TipLine name="Realised" value={rows[tip.i].value} money={money} />}
         </div>
       )}
     </div>
@@ -249,7 +249,19 @@ export interface LinePoint {
  * baseline, and a crosshair + tooltip on hover. `tone` colours it: the accent
  * for a running total, the loss hue for drawdown.
  */
-export function LineArea({ points, label, tone = 'accent', height = 200 }: { points: LinePoint[]; label: string; tone?: 'accent' | 'loss'; height?: number }) {
+export function LineArea({
+  points,
+  label,
+  tone = 'accent',
+  height = 200,
+  money = signedInr,
+}: {
+  points: LinePoint[];
+  label: string;
+  tone?: 'accent' | 'loss';
+  height?: number;
+  money?: (v: number) => string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const n = points.length;
@@ -275,15 +287,15 @@ export function LineArea({ points, label, tone = 'accent', height = 200 }: { poi
     <div className="text-[10px]">
       <div className="flex">
         <div className="tabular flex w-16 shrink-0 flex-col justify-between pr-2 text-right text-[var(--text-muted)]" style={{ height }} aria-hidden="true">
-          <span>{hi > 0 ? signedInr(hi) : ''}</span>
-          <span>{lo < 0 ? signedInr(lo) : ''}</span>
+          <span>{hi > 0 ? money(hi) : ''}</span>
+          <span>{lo < 0 ? money(lo) : ''}</span>
         </div>
         <div
           ref={box}
           className="relative min-w-0 flex-1 cursor-crosshair"
           style={{ height }}
           role="img"
-          aria-label={`${label}: from ${signedInr(points[0]?.value ?? 0)} to ${signedInr(points[n - 1]?.value ?? 0)}`}
+          aria-label={`${label}: from ${money(points[0]?.value ?? 0)} to ${money(points[n - 1]?.value ?? 0)}`}
           onMouseMove={(e) => pick(e.clientX)}
           onMouseLeave={() => setHover(null)}
         >
@@ -306,7 +318,7 @@ export function LineArea({ points, label, tone = 'accent', height = 200 }: { poi
                 role="tooltip"
               >
                 <div className="mb-0.5 font-semibold">{h.label}</div>
-                {h.detail ?? <TipLine name={label} value={h.value} />}
+                {h.detail ?? <TipLine name={label} value={h.value} money={money} />}
               </div>
             </>
           )}
