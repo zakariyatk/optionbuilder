@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react';
-import { Hand, Maximize2, Minus, Plus, SquareDashed, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Hand, Maximize2, Minus, Plus, SquareDashed, ZoomIn, ZoomOut } from 'lucide-react';
 import type { ChainRow } from '../api/types';
 import { strikeOi, type OiMode } from '../domain/chain';
 import { parseExpiry } from '../domain/dates';
@@ -268,34 +268,9 @@ export function PayoffChart({
     setYZoom(null);
   };
 
-  // Wheel must be a non-passive native listener to be able to preventDefault the page scroll.
-  // Re-bound every render so the handler always sees the current view.
-  const wheel = useRef<(e: WheelEvent) => void>(() => {});
-  wheel.current = (e: WheelEvent) => {
-    const svg = svgRef.current;
-    const p = svg && svgPoint(svg, e.clientX, e.clientY);
-    if (!p) return;
-    e.preventDefault();
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-    const dx = e.deltaX * unit;
-    const dy = e.deltaY * unit;
-    // Two-finger horizontal swipes on a trackpad pan.
-    if (Math.abs(dx) > Math.abs(dy) && !e.ctrlKey) {
-      setXZoom(panRange(view, (dx / PLOT_W) * (xMax - xMin), xBounds));
-      return;
-    }
-    const factor = Math.exp(clamp(dy, -200, 200) * 0.002);
-    if (e.shiftKey || p.x < LEFT) zoomY(factor, toPnl(clamp(p.y, TOP, BOTTOM)));
-    else zoomX(factor, toPrice(clamp(p.x, LEFT, RIGHT)));
-  };
+  // Zoom and pan go through the toolbar buttons (and drag/keys), not the mouse wheel, so scrolling the page over the chart scrolls the page.
+  const panX = (frac: number) => setXZoom(panRange(view, (xMax - xMin) * frac, xBounds));
   const hasChart = legs.length > 0;
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const onWheel = (e: WheelEvent) => wheel.current(e);
-    svg.addEventListener('wheel', onWheel, { passive: false });
-    return () => svg.removeEventListener('wheel', onWheel);
-  }, [hasChart]);
 
   if (!hasChart) {
     return (
@@ -408,10 +383,9 @@ export function PayoffChart({
   };
 
   const onKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
-    const span = xMax - xMin;
     const keys: Record<string, () => void> = {
-      ArrowLeft: () => setXZoom(panRange(view, -span * 0.1, xBounds)),
-      ArrowRight: () => setXZoom(panRange(view, span * 0.1, xBounds)),
+      ArrowLeft: () => panX(-0.1),
+      ArrowRight: () => panX(0.1),
       ArrowUp: () => zoomY(1 / 1.25, (yMin + yMax) / 2),
       ArrowDown: () => zoomY(1.25, (yMin + yMax) / 2),
       '+': () => zoomX(1 / 1.4, (xMin + xMax) / 2),
@@ -552,12 +526,30 @@ export function PayoffChart({
               Box zoom
             </button>
           </span>
-          <button type="button" onClick={() => zoomX(1 / 1.4, (xMin + xMax) / 2)} className={btn} aria-label="Zoom in" title="Zoom in">
-            <ZoomIn size={14} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => zoomX(1.4, (xMin + xMax) / 2)} className={btn} aria-label="Zoom out" title="Zoom out">
-            <ZoomOut size={14} aria-hidden="true" />
-          </button>
+          <span className="flex items-center gap-1" role="group" aria-label="Pan price">
+            <button type="button" onClick={() => panX(-0.2)} className={btn} aria-label="Pan left" title="Pan left (lower prices)">
+              <ChevronLeft size={14} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={() => panX(0.2)} className={btn} aria-label="Pan right" title="Pan right (higher prices)">
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </span>
+          <span className="flex items-center gap-1" role="group" aria-label="Zoom price">
+            <button type="button" onClick={() => zoomX(1 / 1.4, (xMin + xMax) / 2)} className={btn} aria-label="Zoom in price" title="Zoom in (price)">
+              <ZoomIn size={14} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={() => zoomX(1.4, (xMin + xMax) / 2)} className={btn} aria-label="Zoom out price" title="Zoom out (price)">
+              <ZoomOut size={14} aria-hidden="true" />
+            </button>
+          </span>
+          <span className="flex items-center gap-1" role="group" aria-label="Zoom P&L">
+            <button type="button" onClick={() => zoomY(1 / 1.25, (yMin + yMax) / 2)} className={btn} aria-label="Zoom in P&L" title="Zoom in (P&L axis)">
+              <ChevronsDownUp size={14} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={() => zoomY(1.25, (yMin + yMax) / 2)} className={btn} aria-label="Zoom out P&L" title="Zoom out (P&L axis)">
+              <ChevronsUpDown size={14} aria-hidden="true" />
+            </button>
+          </span>
           <button type="button" onClick={resetView} disabled={!zoomedAny} className={btn} title="Fit the whole payoff (double-click the chart)">
             <Maximize2 size={14} aria-hidden="true" />
             Fit
@@ -568,8 +560,8 @@ export function PayoffChart({
         </span>
       </div>
       <div className="mb-1 hidden px-1 text-[9px] text-[var(--text-muted)] sm:block">
-        Drag to pan · {mode === 'zoom' ? 'drag' : 'Shift+drag'} a box to zoom · scroll to zoom price · Shift+scroll (or scroll over the P&amp;L axis) to zoom
-        P&amp;L · drag the target line · double-click to fit
+        Use the buttons to pan and zoom · drag to pan · {mode === 'zoom' ? 'drag' : 'Shift+drag'} a box to zoom · drag the target line ·
+        double-click to fit
       </div>
       {!targetPath && (
         <div className="mb-1 px-1 text-[10px] text-[var(--warning)]">
