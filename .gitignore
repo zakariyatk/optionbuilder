@@ -25,3 +25,6 @@ Thumbs.db
 
 # store screenshots: raw captures and work files (scripts/store)
 scripts/store/out/
+
+# scripts/fetch-dolthub-options.mjs day cache
+.dolthub-cache/

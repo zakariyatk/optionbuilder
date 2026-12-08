@@ -52,7 +52,10 @@ export function BacktestResults({ result, stale }: { result: BacktestResult; sta
         </Notice>
       ) : (
         <Notice tone="info">
-          Source: {result.source}. Every premium is a historical traded close; nothing is estimated with a pricing model.
+          Source: {result.source}.{' '}
+          {result.priceNote
+            ? `Premiums are historical ${result.priceNote} (real quotes, not trades); nothing is estimated with a pricing model.`
+            : 'Every premium is a historical traded close; nothing is estimated with a pricing model.'}
         </Notice>
       )}
       {stale && <Notice tone="warning">The strategy or settings changed after this run. Run the backtest again to update these results.</Notice>}

@@ -47,12 +47,19 @@ export interface HistoricalProvider {
   /** Shown on the results: "Upstox expired contracts", "Imported CSV: file.csv". */
   label: string;
   intervals: BarInterval[];
+  /** What the prices are, for the results: e.g. "end-of-day bid/ask mid quotes". Traded closes when absent. */
+  priceNote?: string;
   /** Expiry dates with data, ascending, between `from` and `to` inclusive. */
   expiries(from: Day, to: Day): Promise<Day[]>;
   /** The underlying's bars, ascending. These also define the trading calendar (holidays have no bar). */
   underlying(from: Day, to: Day, interval: BarInterval): Promise<Bar[]>;
   /** Contracts that were listed on an expiry. */
   contracts(expiry: Day): Promise<HistContract[]>;
+  /**
+   * Keys of an expiry's contracts that have a price on `day`, when the source can tell cheaply. Strikes
+   * are then picked among those (known on the entry day, so no look-ahead) instead of among every listed one.
+   */
+  quotedOn?(expiry: Day, day: Day): Promise<Set<string>>;
   /** Bars per contract key, ascending. A contract that never traded in the range maps to []. */
   bars(keys: string[], from: Day, to: Day, interval: BarInterval): Promise<Record<string, Bar[]>>;
 }
@@ -184,6 +191,7 @@ export interface BacktestResult {
   config: BacktestConfig;
   source: string;
   sourceId: HistoricalProvider['id'];
+  priceNote?: string;
   symbol: string;
   strategyName: string;
   trades: Trade[];

@@ -263,4 +263,29 @@ describe('CSV import and the full run', () => {
     const bytes = toXlsx('Trades', ['a', 'b'], [[1, 'x']]);
     expect([...bytes.slice(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
   });
+
+  it('reads a bid/ask mid column as quotes and labels them', () => {
+    const data = parseOptionsCsv('date,expiry,type,strike,mid,bid,ask,underlying\n2024-01-01,2024-01-05,C,1000,10.5,10,11,1000\n');
+    expect(data.priceKind).toBe('mid');
+    expect(data.bars.get('2024-01-05|CE|1000')?.[0].c).toBe(10.5);
+    expect(csvProvider(data, 'q.csv').priceNote).toMatch(/mid/);
+  });
+
+  it('picks the nearest strike that had a price on the entry day', async () => {
+    // 1000 CE is nearest to spot but has no quote on entry day; 1050 does.
+    const sparse = [
+      'date,expiry,type,strike,close,underlying',
+      `${DAYS[1]},${EXP},CE,1000,50,1000`,
+      ...DAYS.map((d, i) => `${d},${EXP},CE,1050,${[30, 25, 20, 10, 0][i]},1000`),
+    ].join('\n');
+    const res = await runBacktest({
+      provider: csvProvider(parseOptionsCsv(sparse), 's.csv'),
+      rules: [rule('SELL', 'CE')],
+      config,
+      symbol: 'X',
+      strategyName: 'Short call',
+      today: '2024-06-01',
+    });
+    expect(res.trades[0].legs[0].strike).toBe(1050);
+  });
 });
