@@ -165,7 +165,7 @@ export function ColumnBars({ rows, label, height = 168, money = signedInr }: { r
     const r = el.getBoundingClientRect();
     if (b) setTip({ i, x: r.left - b.left + r.width / 2 });
   };
-  const ticks = rows.length > 1 ? [0, Math.floor((rows.length - 1) / 2), rows.length - 1] : [0];
+  const ticks = [...new Set([0, Math.floor((rows.length - 1) / 2), Math.max(0, rows.length - 1)])];
 
   return (
     <div ref={box} className="relative text-[10px]" onMouseLeave={() => setTip(null)}>
@@ -274,7 +274,7 @@ export function LineArea({
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const area = n ? `${line} L${x(n - 1).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z` : '';
   const color = tone === 'loss' ? 'var(--critical)' : 'var(--series-blue)';
-  const ticks = n > 1 ? [0, Math.floor((n - 1) / 2), n - 1] : [0];
+  const ticks = [...new Set([0, Math.floor((n - 1) / 2), Math.max(0, n - 1)])];
   const pick = (clientX: number) => {
     const r = box.current?.getBoundingClientRect();
     if (!r || !n) return;

@@ -14,7 +14,8 @@ import { upstoxProvider } from './upstoxProvider';
 
 const OPEN_KEY = 'option-builder-backtest-open';
 /** Bundled real data for the US builder: see public/sample-data/README.md. */
-const SAMPLE = { name: 'spy-options-dolthub.csv', path: 'sample-data/spy-options-dolthub.csv' };
+// DoltHub records SPY expiries from about 11 days out (see sample-data/README.md), so shorter entries find no quotes.
+const SAMPLE = { name: 'spy-options-dolthub.csv', path: 'sample-data/spy-options-dolthub.csv', minDays: 11 };
 const FIRST_YEAR = 2015;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const shortDay = (d: Day) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
@@ -247,8 +248,8 @@ export function BacktestPanel({
             )}
             {us && (
               <Notice tone="info">
-                No source of historical US option prices is connected (Yahoo only serves today’s chain), and this backtester never substitutes model prices. Import your
-                historical options data as a CSV to backtest.
+                Yahoo only serves today’s US option chain, and this backtester never substitutes model prices, so US backtests run on imported historical data: load the
+                SPY sample below or import your own CSV.
               </Notice>
             )}
             {source === 'upstox' && !us && (
@@ -286,6 +287,14 @@ export function BacktestPanel({
                   </span>
                 )}
                 {csvError && <span className="text-xs text-[var(--critical)]">{csvError}</span>}
+                {csv?.name === SAMPLE.name && config.entryDaysBefore < SAMPLE.minDays && (
+                  <Notice tone="warning">
+                    The sample only has quotes for expiries {SAMPLE.minDays} or more days away, so entering {config.entryDaysBefore}d before expiry finds no prices.{' '}
+                    <button type="button" className="font-medium text-[var(--series-blue)] hover:underline" onClick={() => set({ entryDaysBefore: 14 })}>
+                      Enter 14 days before expiry
+                    </button>
+                  </Notice>
+                )}
                 {csv?.name === SAMPLE.name && symbol !== 'US:SPY' && (
                   <Notice tone="warning">The sample is SPY option data, but this strategy is on {mk.display(symbol)}. Switch the builder to SPY for a meaningful backtest.</Notice>
                 )}
