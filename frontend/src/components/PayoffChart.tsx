@@ -368,7 +368,15 @@ export function PayoffChart({
       /* ignore */
     }
     const g = gesture.current;
-    if (g?.kind === 'box' && box) {
+    // On touch the browser takes over a vertical swipe to scroll the page and cancels the pointer:
+    // undo whatever the start of that swipe did to the chart, and don't apply a half-drawn box (endGesture clears it).
+    if (e.type === 'pointercancel') {
+      if (g?.kind === 'pan') {
+        const same = g.x0.min === full.min && g.x0.max === full.max;
+        setXZoom(same ? null : g.x0);
+        setYZoom(g.y0);
+      }
+    } else if (g?.kind === 'box' && box) {
       if (Math.abs(box.x1 - box.x0) >= BOX_MIN_X) {
         const xr = rangeBetween(toPrice(box.x0), toPrice(box.x1), fullSpan * MIN_SPAN);
         if (xr) setXZoom(xr);
@@ -573,7 +581,7 @@ export function PayoffChart({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full touch-none select-none outline-none focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+        className="w-full touch-pan-y select-none outline-none focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
         style={{ cursor }}
         tabIndex={0}
         role="img"
