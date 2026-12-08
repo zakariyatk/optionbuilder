@@ -9,6 +9,7 @@ import { daysToExpiry, formatExpiry, yearsToExpiry } from '../../domain/dates';
 import { strategyGreeks } from '../../domain/payoff';
 import { matchTemplate, type StrategyTemplate } from '../../domain/templates';
 import type { Leg, NewLeg, StrategyMetrics } from '../../domain/types';
+import { BacktestPanel } from '../backtest/BacktestPanel';
 import { AnalysisPanel } from './AnalysisPanel';
 import { BuilderHeader } from './BuilderHeader';
 import { ChainDrawer } from './ChainDrawer';
@@ -184,6 +185,19 @@ export function BuilderPage({
             />
           )}
         </ErrorBoundary>
+
+        {legs.length > 0 && (
+          <ErrorBoundary label="backtesting">
+            <BacktestPanel
+              legs={legs}
+              symbol={symbol}
+              spot={spot}
+              expiryDates={chain?.expiryDates ?? []}
+              capital={capital}
+              strategyName={template?.name ?? `Custom ${legs.length}-leg`}
+            />
+          </ErrorBoundary>
+        )}
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <PositionPanel

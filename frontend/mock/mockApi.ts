@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { Plugin } from 'vite';
+import { backtestMock } from './backtestMock';
 import { indiaSearch } from './indiaSearch';
 
 /**
@@ -333,6 +334,11 @@ export function mockApi(base: string): Plugin {
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(body));
         };
+
+        if (route.startsWith('/backtest/')) {
+          const body = backtestMock(route, url.searchParams);
+          if (body !== undefined) return send(body);
+        }
 
         if (route === '/session') {
           // MOCK_SUPABASE_URL + MOCK_SUPABASE_KEY switch the gate to Supabase sign-in against a real project.
