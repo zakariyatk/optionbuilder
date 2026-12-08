@@ -166,8 +166,8 @@ function Workspace({ showLogout, onLogout }: { showLogout: boolean; onLogout: ()
   const { status: broker } = useBrokerStatus();
   // Live NSE data: today's Upstox login, or the 1-year analytics token on the server.
   const brokerConnected = !!(broker?.authenticated || broker?.marketData);
-  // Broker margin needs today's login with the margin broker: Zerodha when configured, else Upstox.
-  const brokerSession = broker?.marginBroker === 'zerodha' ? !!broker.zerodha?.authenticated : !!broker?.authenticated;
+  // Broker margin needs today's Upstox login.
+  const brokerSession = !!broker?.authenticated;
   const marketPage = MARKET_PAGES.includes(route.page);
   const spotState = useSpot(symbol);
   const indiaBuilder = route.page === 'builder' && builderMarket === 'IN';

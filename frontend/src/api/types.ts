@@ -84,15 +84,6 @@ export interface AuthStatus {
   analytics?: boolean;
   token:{ user_name: string | null; issued_at: number; expires_at: number } | null;
   loginUrl: string | null;
-  /** Who serves broker margin: Zerodha when the server has Kite keys, else the Upstox login. */
-  marginBroker?: 'zerodha' | 'upstox';
-  /** Zerodha (Kite Connect): account APIs only — market data stays on Upstox. */
-  zerodha?: {
-    configured: boolean;
-    authenticated: boolean;
-    token: { user_name: string | null; issued_at: number; expires_at: number } | null;
-    loginUrl: string | null;
-  };
 }
 
 export interface BrokerMargin {
@@ -305,8 +296,8 @@ export interface AiStatus {
   used: number;
 }
 
-/** One net position from Zerodha (open, or closed today). */
-export interface ZerodhaPosition {
+/** One net position from the broker (open, or closed today). */
+export interface BrokerPosition {
   symbol: string;
   exchange: string;
   /** equity (NSE/BSE cash), fo (NFO/BFO/currency) or commodity (MCX). Older servers omit it. */
@@ -327,7 +318,7 @@ export interface ZerodhaPosition {
   m2m: number;
 }
 
-export interface ZerodhaHolding {
+export interface BrokerHolding {
   symbol: string;
   exchange: string;
   quantity: number;
@@ -340,9 +331,8 @@ export interface ZerodhaHolding {
   dayChangePct: number;
 }
 
-/** Live P&L from the Zerodha account (GET /api/zerodha/pnl). */
-/** One Zerodha funds segment (equity also funds F&O). */
-export interface ZerodhaFunds {
+/** One broker funds segment (equity also funds F&O). */
+export interface BrokerFunds {
   /** Margin still free for new trades. */
   available: number;
   /** Margin blocked by positions and orders. */
@@ -351,11 +341,12 @@ export interface ZerodhaFunds {
   collateral: number;
 }
 
-export interface ZerodhaPnl {
-  positions: ZerodhaPosition[];
-  holdings: ZerodhaHolding[];
-  /** null when Zerodha's funds call failed; a segment is null when it isn't enabled. */
-  funds?: { equity: ZerodhaFunds | null; commodity: ZerodhaFunds | null } | null;
+/** Live P&L from the Upstox account (GET /api/pnl). */
+export interface BrokerPnl {
+  positions: BrokerPosition[];
+  holdings: BrokerHolding[];
+  /** null when the funds call failed; a segment is null when it isn't in use. */
+  funds?: { equity: BrokerFunds | null; commodity: BrokerFunds | null } | null;
   totals: {
     positions: { pnl: number; realised: number; unrealised: number; m2m: number };
     holdings: { invested: number; current: number; pnl: number; dayChange: number };
@@ -391,7 +382,7 @@ export interface PnlUpload {
   trades: number;
 }
 
-/** GET /api/zerodha/pnl/history */
+/** GET /api/pnl/history */
 export interface PnlHistory {
   days: PnlHistoryDay[];
   autoSince: string | null;

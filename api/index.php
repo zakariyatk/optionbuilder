@@ -13,6 +13,7 @@ require_once __DIR__ . '/lib/cache.php';
 require_once __DIR__ . '/lib/http.php';
 require_once __DIR__ . '/lib/symbols.php';
 require_once __DIR__ . '/lib/upstox.php';
+require_once __DIR__ . '/lib/upstox_pnl.php';
 require_once __DIR__ . '/lib/pnl_history.php';
 require_once __DIR__ . '/lib/chain.php';
 require_once __DIR__ . '/lib/us_options.php';
@@ -143,76 +144,23 @@ try {
             'analytics' => ob_analytics_token() !== '',
             'token' => ob_token_info(),
             'loginUrl' => ob_upstox_configured() ? '/api/auth/upstox/login' : null,
-            // Account side (margin): Zerodha when configured, else the Upstox login above.
-            'marginBroker' => ob_kite_configured() ? 'zerodha' : 'upstox',
-            'zerodha' => [
-                'configured' => ob_kite_configured(),
-                'authenticated' => ob_kite_has_valid_token(),
-                'token' => ob_kite_token_info(),
-                'loginUrl' => ob_kite_configured() ? '/api/auth/zerodha/login' : null,
-            ],
         ]);
     }
 
-    // ------------------------------------------------------- zerodha auth
-    if ($path === '/api/auth/zerodha/login') {
-        if (!ob_kite_configured()) {
-            http_response_code(400);
-            exit('Zerodha is not configured. Fill in kite_api_key and kite_api_secret in the config file.');
-        }
-        // Same `state` binding as Upstox, carried through Kite's redirect_params.
-        ob_session_start();
-        $state = bin2hex(random_bytes(16));
-        $_SESSION['ob_kite_state'] = $state;
-        header('Location: ' . ob_kite_auth_url($state), true, 302);
-        exit;
-    }
-
-    // Kite sends the user back here (the Redirect URL registered on the Kite app).
-    if ($path === '/api/auth/zerodha/callback') {
-        $requestToken = ob_query('request_token');
-        if ($requestToken === null || ob_query('status') === 'cancelled') {
-            http_response_code(400);
-            exit('Zerodha login was cancelled or returned no request token. Start again from the app.');
-        }
-        ob_session_start();
-        $expected = (string) ($_SESSION['ob_kite_state'] ?? '');
-        unset($_SESSION['ob_kite_state']);
-        if ($expected === '' || !hash_equals($expected, (string) ob_query('state'))) {
-            http_response_code(400);
-            exit('Zerodha login could not be verified (state mismatch). Start again from the app.');
+    // Live P&L straight from the Upstox account (positions, holdings and funds).
+    if ($path === '/api/pnl') {
+        if (!ob_has_valid_token()) {
+            ob_error('NOT_AUTHENTICATED', 401);
         }
         try {
-            ob_kite_exchange_token($requestToken);
-            ob_cache_put('kite:pnl', null);
-            header('Content-Type: text/html; charset=utf-8');
-            exit('<!doctype html><meta charset="utf-8"><title>Zerodha connected</title>'
-                . '<body style="font:16px system-ui;padding:40px;max-width:32rem">'
-                . '<h2>Zerodha connected</h2><p>Broker margin now comes from your Zerodha account until 6:00 AM tomorrow. '
-                . 'Market data still comes from Upstox. You can close this tab and return to the app.</p></body>');
-        } catch (Throwable $e) {
-            http_response_code(502);
-            exit('Zerodha authorization failed: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES));
-        }
-    }
-
-    // Live P&L straight from the Zerodha account (positions and holdings).
-    if ($path === '/api/zerodha/pnl') {
-        if (!ob_kite_configured()) {
-            ob_error('Zerodha is not configured on the server', 400);
-        }
-        if (!ob_kite_has_valid_token()) {
-            ob_error('ZERODHA_NOT_AUTHENTICATED', 401);
-        }
-        try {
-            // A few seconds of cache keeps several open tabs from tripping Kite's rate limit.
-            ob_json(ob_cached('kite:pnl', static function (): array {
-                $pnl = ob_kite_pnl();
+            // A few seconds of cache keeps several open tabs from tripping Upstox's rate limit.
+            ob_json(ob_cached('upstox:pnl', static function (): array {
+                $pnl = ob_upstox_pnl();
                 try {
-                    // Today's charges change only when an order fills: a minute's cache spares Kite.
+                    // Today's charges change only when an order fills: a minute's cache spares Upstox.
                     try {
-                        $charges = ob_cached('kite:charges-today', fn() => ob_kite_today_charges(), 60, 0);
-                    } catch (ObKiteNotAuthenticated $e) {
+                        $charges = ob_cached('upstox:charges-today', fn() => ob_upstox_today_charges(), 60, 0);
+                    } catch (ObNotAuthenticated $e) {
                         throw $e;
                     } catch (Throwable $e) {
                         error_log('AddStock: today\'s charges failed: ' . $e->getMessage());
@@ -225,15 +173,15 @@ try {
                 }
                 return $pnl;
             }, 5, 0));
-        } catch (ObKiteNotAuthenticated) {
-            ob_error('ZERODHA_NOT_AUTHENTICATED', 401);
+        } catch (ObNotAuthenticated) {
+            ob_error('NOT_AUTHENTICATED', 401);
         } catch (Throwable $e) {
-            ob_error('Failed to load Zerodha P&L', 502, $e->getMessage());
+            ob_error('Failed to load the Upstox P&L', 502, $e->getMessage());
         }
     }
 
-    // P&L history: auto-saved days plus uploaded Console tradebooks. Local data, no Zerodha login needed.
-    if ($path === '/api/zerodha/pnl/history') {
+    // P&L history: auto-saved days plus uploaded tradebooks. Local data, no broker login needed.
+    if ($path === '/api/pnl/history') {
         try {
             ob_json(ob_pnl_history_report());
         } catch (Throwable $e) {
@@ -241,7 +189,7 @@ try {
         }
     }
 
-    if ($path === '/api/zerodha/pnl/upload' && $method === 'POST') {
+    if ($path === '/api/pnl/upload' && $method === 'POST') {
         $b = ob_body();
         $name = (string) ($b['name'] ?? 'upload');
         $csv = (string) ($b['csv'] ?? '');
@@ -283,13 +231,8 @@ try {
         }
     }
 
-    if ($path === '/api/zerodha/pnl/uploads/clear' && $method === 'POST') {
+    if ($path === '/api/pnl/uploads/clear' && $method === 'POST') {
         ob_pnl_clear_uploads();
-        ob_json(['ok' => true]);
-    }
-
-    if ($path === '/api/auth/zerodha/logout' && $method === 'POST') {
-        ob_kite_clear_token();
         ob_json(['ok' => true]);
     }
 
@@ -523,10 +466,9 @@ try {
         if (!is_array($legs) || !$legs) {
             ob_error('legs array is required', 400);
         }
-        // Zerodha serves margin when configured; Upstox otherwise.
-        $zerodha = ob_kite_configured();
-        if ($zerodha ? !ob_kite_has_valid_token() : !ob_has_valid_token()) {
-            ob_error($zerodha ? 'ZERODHA_NOT_AUTHENTICATED' : 'NOT_AUTHENTICATED', 401);
+        // Broker margin needs today's Upstox login.
+        if (!ob_has_valid_token()) {
+            ob_error('NOT_AUTHENTICATED', 401);
         }
 
         $instruments = [];
@@ -546,9 +488,7 @@ try {
         }
 
         try {
-            ob_json($zerodha ? ob_kite_margin($instruments) : ob_upstox_margin($instruments));
-        } catch (ObKiteNotAuthenticated) {
-            ob_error('ZERODHA_NOT_AUTHENTICATED', 401);
+            ob_json(ob_upstox_margin($instruments));
         } catch (ObNotAuthenticated) {
             ob_error('NOT_AUTHENTICATED', 401);
         } catch (Throwable $e) {

@@ -2,21 +2,21 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
-require_once __DIR__ . '/kite.php';
+require_once __DIR__ . '/upstox_pnl.php';
 
 /**
- * P&L history for the P&L Report's date picker. Kite Connect only returns
+ * P&L history for the P&L Report's date picker. The broker API only returns
  * today's positions, so history comes from two places, kept in one file
  * (pnl-history.json in the data directory):
  *
  *   auto    Each time the P&L page loads, today's realised P&L and M2M per
  *           segment and symbol is saved under today's date, so every day the
  *           page is opened (after the close is best) is recorded from now on.
- *   upload  Zerodha Console tradebooks (Reports → Tradebook → CSV), any range,
+ *   upload  tradebooks in Zerodha Console's CSV format (Reports → Tradebook), any range,
  *           past years too. Trades are stored once (by trade id) and realised
  *           P&L is rebuilt by matching every closing trade first-in-first-out
- *           against earlier opening trades — same-day trades first, as Zerodha
- *           nets intraday trades before delivery.
+ *           against earlier opening trades — same-day trades first, as brokers
+ *           net intraday trades before delivery.
  *
  *   statement  Console P&L statements (Reports → P&L, .xlsx): per-symbol totals
  *           for a period, with charges; each contract is placed on its expiry.
@@ -85,7 +85,7 @@ function ob_pnl_underlying(string $symbol): string
  * earlier save today), and remembers each commodity / currency contract's lot
  * multiplier for tradebook uploads.
  *
- * @param list<array> $positions rows from ob_kite_pnl()
+ * @param list<array> $positions rows from ob_upstox_pnl()
  */
 function ob_pnl_history_save_today(array $positions, ?array $charges = null): void
 {
@@ -106,7 +106,7 @@ function ob_pnl_history_save_today(array $positions, ?array $charges = null): vo
     ob_pnl_history(static function (array $h) use ($today, $day, $mult, $charges): array {
         $h['auto'][$today] = $day;
         if ($charges !== null) {
-            // segment => today's charges and taxes, from Zerodha's charges API.
+            // segment => today's charges and taxes, from Upstox's brokerage calculator.
             $h['autoCharges'][$today] = $charges;
         }
         $h['multipliers'] = $mult + $h['multipliers'];
@@ -157,7 +157,7 @@ function ob_pnl_import_tradebook(string $name, string $csv): array
             continue;
         }
         $exchange = strtoupper($get($r, 'exchange'));
-        $seg = $exchange !== '' ? ob_kite_segment($exchange) : match (strtoupper($get($r, 'segment'))) {
+        $seg = $exchange !== '' ? ob_pnl_segment($exchange) : match (strtoupper($get($r, 'segment'))) {
             'FO', 'CDS', 'CUR' => 'fo',
             'COM', 'MCX' => 'commodity',
             default => 'equity',

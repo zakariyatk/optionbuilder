@@ -4,7 +4,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/http.php';
 require_once __DIR__ . '/cache.php';
-require_once __DIR__ . '/kite.php';
 
 /**
  * Upstox Developer API client — the port of upstoxClient.js.
@@ -130,7 +129,7 @@ function ob_clear_token(): void
 
 /**
  * Next daily token cut-off after $from, as a unix timestamp: 03:30 IST for
- * Upstox, or $atIst seconds after IST midnight (Zerodha: 06:00).
+ * Upstox, or $atIst seconds after IST midnight.
  */
 function ob_next_expiry_boundary(?int $from = null, int $atIst = 3 * 3600 + 1800): int
 {
@@ -288,7 +287,7 @@ function ob_upstox_unauthorized(): never
 /** Account endpoints need the broker login; everything else is market data. */
 function ob_upstox_is_market_data(string $path): bool
 {
-    return !str_starts_with($path, '/portfolio') && !str_starts_with($path, '/user') && !str_starts_with($path, '/order');
+    return !str_starts_with($path, '/portfolio') && !str_starts_with($path, '/user') && !str_starts_with($path, '/order') && !str_starts_with($path, '/charges');
 }
 
 function ob_upstox_get(string $path, array $params = [], string $base = OB_UPSTOX_API): array

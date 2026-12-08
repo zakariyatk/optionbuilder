@@ -23,7 +23,7 @@ import type {
   SymbolsResponse,
   UsSearchResult,
   WatchQuote,
-  ZerodhaPnl,
+  BrokerPnl,
   PnlHistory,
   PnlUploadResult,
 } from './types';
@@ -36,9 +36,6 @@ export const assetUrl = (path: string) => `${APP_BASE}/${path.replace(/^\//, '')
 
 /** Opened in a new tab: Upstox's OAuth consent screen, which redirects back to the backend. */
 export const UPSTOX_LOGIN_URL = apiUrl('/api/auth/upstox/login');
-
-/** Opened in a new tab: Zerodha's Kite login, for broker margin (market data stays on Upstox). */
-export const ZERODHA_LOGIN_URL = apiUrl('/api/auth/zerodha/login');
 
 /** Thrown when the app session is missing or expired — the shell reacts by showing the login gate. */
 export class LoginRequiredError extends Error {
@@ -170,13 +167,13 @@ export const api = {
 
   quotes: (keys: string[]) => get<Quotes>(`/api/quotes?keys=${encodeURIComponent(keys.join(','))}`),
 
-  /** Live P&L from the Zerodha account: positions and holdings. */
-  zerodhaPnl: () => get<ZerodhaPnl>('/api/zerodha/pnl'),
-  /** Realised P&L per day: auto-saved days plus uploaded Console tradebooks. */
-  pnlHistory: () => get<PnlHistory>('/api/zerodha/pnl/history'),
+  /** Live P&L from the Upstox account: positions, holdings and funds. */
+  livePnl: () => get<BrokerPnl>('/api/pnl'),
+  /** Realised P&L per day: auto-saved days plus uploaded tradebooks. */
+  pnlHistory: () => get<PnlHistory>('/api/pnl/history'),
   /** A Console tradebook (csv) or P&L statement (xlsx as base64, or csv). */
-  uploadTradebook: (name: string, file: { csv: string } | { xlsx: string }) => post<PnlUploadResult>('/api/zerodha/pnl/upload', { name, ...file }),
-  clearTradebooks: () => post<{ ok: true }>('/api/zerodha/pnl/uploads/clear', {}),
+  uploadTradebook: (name: string, file: { csv: string } | { xlsx: string }) => post<PnlUploadResult>('/api/pnl/upload', { name, ...file }),
+  clearTradebooks: () => post<{ ok: true }>('/api/pnl/uploads/clear', {}),
   drafts: () => get<{ drafts: Draft[] }>('/api/drafts'),
   createDraft: (draft: NewDraft) => post<{ draft: Draft }>('/api/drafts', draft),
   renameDraft: (id: string, name: string) => post<{ draft: Draft }>('/api/drafts/update', { id, name }),

@@ -71,7 +71,7 @@ export const NAV: NavEntry[] = [
     label: 'Portfolio',
     items: [
       { page: 'portfolio', description: 'Your investments, P&L and performance' },
-      { page: 'pnl', description: 'Live P&L from your Zerodha account' },
+      { page: 'pnl', description: 'Live P&L from your Upstox account' },
     ],
   },
 ];
