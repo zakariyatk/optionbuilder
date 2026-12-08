@@ -68,7 +68,9 @@ const lotSize = (symbol: string, expiry: string) =>
 function contracts(symbol: string, expiry: string) {
   const p = path(symbol);
   const step = STEP[symbol] ?? 10;
-  const window = p.days.filter((d) => d <= expiry).slice(-70);
+  // Monthly expiries list strikes from a year back, like long-dated index options, so yearly cycles can be tested.
+  const monthly = expiry === expiries(symbol).filter((e) => e.slice(0, 7) === expiry.slice(0, 7)).pop();
+  const window = p.days.filter((d) => d <= expiry).slice(monthly ? -270 : -70);
   const closes = window.map((d) => p.close.get(d)!);
   const lo = Math.floor((Math.min(...closes) * 0.9) / step) * step;
   const hi = Math.ceil((Math.max(...closes) * 1.1) / step) * step;
@@ -78,7 +80,7 @@ function contracts(symbol: string, expiry: string) {
       out.push({ key: `NSE_FO|${type}${k}|${expiry}`, type, strike: k, expiry, lotSize: lotSize(symbol, expiry), name: `${symbol} ${expiry} ${k} ${type}` });
     }
   }
-  if (expiry === expiries(symbol).filter((e) => e.slice(0, 7) === expiry.slice(0, 7)).pop()) {
+  if (monthly) {
     out.push({ key: `NSE_FO|FUT|${expiry}`, type: 'FUT' as const, strike: 0, expiry, lotSize: lotSize(symbol, expiry), name: `${symbol} ${expiry} FUT` });
   }
   return out;

@@ -9,6 +9,15 @@
   color-scheme: light;
   --surface-page: #f9f9f7;
   --surface-card: #fcfcfb;
+  /* Categorical series, fixed order (validated for colour-blind separation; New Discovery comparisons). */
+  --cat-1: #257de0;
+  --cat-2: #f47230;
+  --cat-3: #00b894;
+  --cat-4: #f2a600;
+  --cat-5: #ee7fac;
+  --cat-6: #008a17;
+  --cat-7: #6a4ce2;
+  --cat-8: #ec4647;
   --surface-raised: #ffffff;
   --surface-sunken: #f1f1ee;
   --text-primary: #0b0b0b;
@@ -42,6 +51,14 @@
     color-scheme: dark;
     --surface-page: #050505;
     --surface-card: #0d0d0d;
+    --cat-1: #338ced;
+    --cat-2: #e76624;
+    --cat-3: #00a888;
+    --cat-4: #d28e05;
+    --cat-5: #e24d8b;
+    --cat-6: #0aac23;
+    --cat-7: #9887ef;
+    --cat-8: #eb6263;
     --surface-raised: #141414;
     --surface-sunken: #090909;
     --text-primary: #ffffff;
@@ -73,6 +90,14 @@
   color-scheme: dark;
   --surface-page: #050505;
   --surface-card: #0d0d0d;
+  --cat-1: #338ced;
+  --cat-2: #e76624;
+  --cat-3: #00a888;
+  --cat-4: #d28e05;
+  --cat-5: #e24d8b;
+  --cat-6: #0aac23;
+  --cat-7: #9887ef;
+  --cat-8: #eb6263;
   --surface-raised: #141414;
   --surface-sunken: #090909;
   --text-primary: #ffffff;

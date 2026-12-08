@@ -12,6 +12,7 @@ import type { LegAction } from '../../domain/types';
 import { modelChain, repairUsChain, stampUsChain } from '../../domain/usChain';
 import { useSpot } from '../../hooks/market';
 import { useAsync } from '../../hooks/useAsync';
+import { useDiscoveryImport } from '../discovery/importToBuilder';
 import { confirmDialog } from '../../lib/dialog';
 import { displaySymbol } from '../../lib/markets';
 import { useUsStrategy } from '../../store/strategy';
@@ -52,6 +53,21 @@ export function UsBuilder({ marketSwitch, onNotice }: { marketSwitch: ReactNode;
   );
   const chain = live ?? modelled;
   const activeExpiry = expiry ?? chain?.expiry ?? null;
+
+  useDiscoveryImport({
+    market: 'US',
+    active: true,
+    symbol,
+    setSymbol: (s) => setSymbol(s, US_CONTRACT_SIZE),
+    chain,
+    chainLoading: chainState.loading,
+    spot,
+    lotSize: US_CONTRACT_SIZE,
+    strikeStep: (sp) => market.strikeStep(symbol, sp),
+    setExpiry,
+    replaceLegs,
+    onNotice,
+  });
 
   const metrics = useMemo(() => strategyMetrics(legs, spot ?? 0, symbol), [legs, spot, symbol]);
   const fallbackIv = useMemo(() => atmIv(chain?.rows ?? [], spot), [chain, spot]);

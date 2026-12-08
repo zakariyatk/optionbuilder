@@ -557,8 +557,12 @@ export function mockApi(base: string): Plugin {
             }
             return send(fixture('spot'));
           }
-          case '/option-chain':
-            return send(freshChain());
+          case '/option-chain': {
+            // The recorded rows stand in for any listed expiry that is asked for.
+            const fresh = freshChain() as { expiryDates: string[]; expiry: string };
+            const want = url.searchParams.get('expiry');
+            return send(want && fresh.expiryDates.includes(want) ? { ...fresh, expiry: want } : fresh);
+          }
           case '/us/option-chain':
             if (process.env.MOCK_US_CHAIN_FAIL === '1') return send({ error: 'Failed to fetch US option chain', detail: 'mock failure' }, 502);
             return send(mockUsChain(url.searchParams.get('symbol') ?? 'US:SPY', url.searchParams.get('expiry')));

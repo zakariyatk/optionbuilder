@@ -137,7 +137,14 @@ export function simulateTrade(input: TradeInput): TradeOutcome {
   let costsPaid = 0;
   for (let k = 0; k < n; k++) costsPaid += costOf(entry[k], legs[k].qty, legs[k].rule.lots, true);
 
-  const marks: { d: Day; v: number }[] = [];
+  const marks: { d: Day; v: number; p?: number[] }[] = [];
+  // Credit received for the options at entry: the base of credit-relative targets and stops.
+  const credit = legs.reduce((a, l, k) => (l.rule.type === 'CE' || l.rule.type === 'PE' ? a - sign(l.rule.action) * entry[k] * l.qty : a), 0);
+  const targetLevel = !exits.target.on || !(exits.target.amount > 0) ? null : exits.target.mode === 'creditPct' ? (credit > 0 ? (credit * exits.target.amount) / 100 : null) : exits.target.amount;
+  const stopLevel = !exits.stop.on || !(exits.stop.amount > 0) ? null : exits.stop.mode === 'creditMultiple' ? (credit > 0 && exits.stop.amount > 1 ? (exits.stop.amount - 1) * credit : null) : exits.stop.amount;
+  if (credit <= 0 && ((exits.target.on && exits.target.mode === 'creditPct') || (exits.stop.on && exits.stop.mode === 'creditMultiple'))) {
+    notes.add('Entered for a net debit, so the credit-based target / stop did not apply');
+  }
   let exitReason: ExitReason | null = null;
   let exitIndex = iEnd;
 
@@ -190,8 +197,8 @@ export function simulateTrade(input: TradeInput): TradeOutcome {
 
     // B / C: total strategy P&L (realised + open, before costs) at this close.
     const pnl = mtm();
-    if (exits.stop.on && exits.stop.amount > 0 && pnl <= -exits.stop.amount) reason = 'Stop loss';
-    else if (exits.target.on && exits.target.amount > 0 && pnl >= exits.target.amount) reason = 'Target profit';
+    if (stopLevel !== null && pnl <= -stopLevel) reason = 'Stop loss';
+    else if (targetLevel !== null && pnl >= targetLevel) reason = 'Target profit';
     if (reason) {
       if (staleOpen) notes.add('A leg had no trade on the exit bar; it was closed at its last traded price');
       closeAll(i, reason);
@@ -268,7 +275,7 @@ export function simulateTrade(input: TradeInput): TradeOutcome {
 
     if (staleOpen) notes.add('Some marks used a leg’s last traded price (no trade that bar)');
     // A mark at each day's last bar, for the equity curve.
-    if (timeline[i + 1]?.d !== bar.d) marks.push({ d: bar.d, v: mtm() - costsPaid });
+    if (timeline[i + 1]?.d !== bar.d) marks.push({ d: bar.d, v: mtm() - costsPaid, p: last.slice() });
   }
 
   // Data ran out before expiry (shouldn't happen when the timeline reaches it): close at the last prices.
@@ -285,7 +292,7 @@ export function simulateTrade(input: TradeInput): TradeOutcome {
   const net = gross - totalCosts;
   const exitBar = timeline[exitIndex];
   if (marks[marks.length - 1]?.d === exitBar.d) marks.pop();
-  marks.push({ d: exitBar.d, v: net });
+  marks.push({ d: exitBar.d, v: net, p: legFills.map((f) => f.exitPrice) });
   const options = legFills.filter((f) => f.type === 'CE' || f.type === 'PE');
   const capital = config.capital > 0 ? config.capital : 0;
 
