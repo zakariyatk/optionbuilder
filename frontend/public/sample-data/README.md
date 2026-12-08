@@ -13,11 +13,13 @@ section's **Load SPY sample data** button (US builder).
 - **Columns:** `date, expiry, type (CE/PE), strike, mid, bid, ask, underlying`.
   `mid` is the mid of the end-of-day bid and ask: a real quote, not a trade
   and not a model price. The app labels results built on it as quote-based.
-- **Coverage:** SPY trading days from 2024-04-01 to 2026-07-27 (partial: the
-  download for later days is still to be finished). The database records about 19 strikes on 3 expiries per day,
-  and which ones changes from day to day, so a contract often has no quote on
-  some days of its life. The backtester flags those days instead of filling
-  them in.
+- **Coverage:** SPY, 2024-04-01 to 2026-12-07: 95,807 quotes on 675 trading
+  days, 613 of them with option data (DoltHub has none for the rest). Each day
+  holds about 19 strikes on 3-4 expiries between roughly 11 and 60 days out,
+  so enter trades at least 11 days before expiry (the app offers 14). Which
+  strikes are recorded changes from day to day, so a contract often has no
+  quote on some days of its life; the backtester flags those days instead of
+  filling them in.
 
 Refresh or fetch another symbol with:
 
