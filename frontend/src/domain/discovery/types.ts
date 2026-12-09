@@ -110,6 +110,8 @@ export interface Metrics {
   avgFavourable: number;
   /** Trades whose marks used a stale (last traded) price. */
   staleTrades: number;
+  /** Trades marked on some day from the day's quoted chain because their contract had no quote (absent on older saved runs). */
+  estimatedTrades?: number;
   /** Expiries the strategy could have traded, and how many it did. */
   eligible: number;
   coveragePct: number;

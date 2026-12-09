@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, FileSpreadsheet } from 'lucide-react';
 import { Button, Notice, Stat } from '../../components/ui';
+import { ESTIMATED_NOTE } from '../../domain/backtest/engine';
 import { EXPORT_COLUMNS, exportRows, toCsv, toXlsx } from '../../domain/backtest/export';
 import { backtestStats, byPeriod, equityCurve } from '../../domain/backtest/stats';
 import type { BacktestResult, Trade } from '../../domain/backtest/types';
@@ -43,6 +44,7 @@ export function BacktestResults({ result, stale }: { result: BacktestResult; sta
 
   const settled = trades.filter((t) => t.legs.some((l) => l.settled)).length;
   const stalePriced = trades.filter((t) => t.notes.some((n) => /last traded price/.test(n))).length;
+  const estimated = trades.filter((t) => t.notes.includes(ESTIMATED_NOTE)).length;
 
   return (
     <div className="flex flex-col gap-3">
@@ -87,11 +89,13 @@ export function BacktestResults({ result, stale }: { result: BacktestResult; sta
             <Stat label="Profit factor" value={stats.profitFactor === null ? '—' : stats.profitFactor.toFixed(2)} hint="gross wins ÷ gross losses" />
           </div>
 
-          {(settled > 0 || stalePriced > 0) && (
+          {(settled > 0 || stalePriced > 0 || estimated > 0) && (
             <p className="text-[11px] text-[var(--text-muted)]">
               Data notes: {settled > 0 && `${settled} trade${settled === 1 ? '' : 's'} settled at intrinsic value on expiry (the exchange's cash settlement)`}
               {settled > 0 && stalePriced > 0 && '; '}
-              {stalePriced > 0 && `${stalePriced} trade${stalePriced === 1 ? '' : 's'} used a leg's last traded price on a bar it didn't trade (flagged in the table)`}.
+              {stalePriced > 0 && `${stalePriced} trade${stalePriced === 1 ? '' : 's'} used a leg's last traded price on a bar it didn't trade (flagged in the table)`}
+              {(settled > 0 || stalePriced > 0) && estimated > 0 && '; '}
+              {estimated > 0 && `${estimated} trade${estimated === 1 ? ' was' : 's were'} marked, on days a leg had no quote of its own, at a value from that day's quoted chain (implied volatility at the same strike and expiry), so drawdowns and stops track the market between quotes`}.
             </p>
           )}
 

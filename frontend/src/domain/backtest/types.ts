@@ -22,6 +22,11 @@ export interface Bar {
   h: number;
   l: number;
   c: number;
+  /**
+   * Not a quote of this contract: its value that day estimated from the rest of that day's quoted
+   * chain (see surface.ts), for a day the source recorded other strikes / expiries but not this one.
+   */
+  est?: boolean;
 }
 
 /** A listed contract on a historical expiry. */

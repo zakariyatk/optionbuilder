@@ -5,10 +5,12 @@ import { daysBetween } from './rules';
  * The backtesting engine: rebuilds a strategy on one historical expiry and
  * walks it forward bar by bar, oldest first.
  *
- * - Prices are historical traded closes only. No model price is ever used.
- *   When a leg has no trade on a bar, its last traded price stands in and the
- *   trade records it as stale; a leg with no trade on the entry day means the
- *   trade is skipped rather than entered at an invented price.
+ * - Entries fill at the contract's own historical price only; a leg with no
+ *   price on the entry day means the trade is skipped rather than entered at
+ *   an invented price. Later bars use the contract's own price when there is
+ *   one; otherwise, where the source can value it from that day's quoted chain
+ *   (end-of-day CSVs, see surface.ts), that estimate, flagged on the trade;
+ *   otherwise its last price stands in and the trade records it as stale.
  * - Every exit check on a bar uses that bar's close and earlier data only, and
  *   fills at that same close: no look-ahead. With daily bars that means stops
  *   and targets are checked once a day, at the close.
@@ -18,6 +20,9 @@ import { daysBetween } from './rules';
  */
 
 const sign = (a: 'BUY' | 'SELL') => (a === 'BUY' ? 1 : -1);
+
+/** Recorded on a trade that was marked (or closed) on a day its contract had no quote of its own. */
+export const ESTIMATED_NOTE = 'Some marks used a value estimated from that day’s quoted option chain (the contract itself had no quote that day)';
 
 /** The contract of a leg's type nearest the rule's strike. Ties go to the strike nearer the spot. */
 export function selectContract(contracts: HistContract[], rule: LegRule, spot: number, mode: StrikeMode): HistContract | null {
@@ -115,7 +120,8 @@ export function simulateTrade(input: TradeInput): TradeOutcome {
   for (let k = 0; k < n; k++) {
     let bar: Bar | undefined;
     for (let i = i0; i >= 0 && timeline[i].d === entryDay; i--) {
-      if (aligned[k][i]) {
+      // Entries fill at the contract's own price, never at an estimate.
+      if (aligned[k][i] && !aligned[k][i]!.est) {
         bar = aligned[k][i];
         break;
       }
@@ -190,6 +196,7 @@ export function simulateTrade(input: TradeInput): TradeOutcome {
       const b = aligned[k][i];
       fresh.push(!!b);
       if (b && b.c >= 0) last[k] = b.c;
+      if (b?.est && open[k]) notes.add(ESTIMATED_NOTE);
     }
     const final = i === iEnd;
     const staleOpen = legs.some((_, k) => open[k] && !fresh[k]);
