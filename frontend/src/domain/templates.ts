@@ -12,8 +12,11 @@ export interface StrategyTemplate {
   name: string;
   view: 'Bullish' | 'Bearish' | 'Neutral' | 'Volatile' | 'Income';
   description: string;
-  /** `lots` defaults to 1 — a butterfly's body is 2. */
-  legs: { action: LegAction; type: 'CE' | 'PE'; offset: number; lots?: number }[];
+  /**
+   * `lots` defaults to 1 — a butterfly's body is 2. An 'EQ' leg is shares of the underlying, one
+   * option lot's worth per lot (100 for a US contract), bought at spot; its offset is ignored.
+   */
+  legs: { action: LegAction; type: 'CE' | 'PE' | 'EQ'; offset: number; lots?: number }[];
 }
 
 export const TEMPLATES: StrategyTemplate[] = [
@@ -30,6 +33,16 @@ export const TEMPLATES: StrategyTemplate[] = [
     view: 'Bullish',
     description: 'Sell an OTM put. Collects premium if the price holds up.',
     legs: [{ action: 'SELL', type: 'PE', offset: -1 }],
+  },
+  {
+    id: 'covered-call',
+    name: 'Covered call',
+    view: 'Income',
+    description: 'Buy one lot of shares and sell an OTM call against them. Earns the premium; caps the upside at the strike.',
+    legs: [
+      { action: 'BUY', type: 'EQ', offset: 0 },
+      { action: 'SELL', type: 'CE', offset: 2 },
+    ],
   },
   {
     id: 'long-put',
@@ -155,21 +168,26 @@ export const TEMPLATES: StrategyTemplate[] = [
   },
 ];
 
-export const TEMPLATE_VIEWS: StrategyTemplate['view'][] = ['Bullish', 'Bearish', 'Neutral', 'Volatile'];
+export const TEMPLATE_VIEWS: StrategyTemplate['view'][] = ['Income', 'Bullish', 'Bearish', 'Neutral', 'Volatile'];
 
 /**
  * The template the legs form, if any: same number of legs, and — sorted by
  * strike — the same action, type, relative lot size and strike ordering.
  */
 export function matchTemplate(legs: { action: LegAction; type: string; strike: number; lots: number }[]): StrategyTemplate | null {
-  if (legs.length === 0 || legs.some((l) => l.type !== 'CE' && l.type !== 'PE')) return null;
+  if (legs.length === 0 || legs.some((l) => l.type !== 'CE' && l.type !== 'PE' && l.type !== 'EQ')) return null;
   const order = (a: { type: string }, b: { type: string }) => (a.type === b.type ? 0 : a.type === 'PE' ? -1 : 1);
-  const mine = [...legs].sort((a, b) => a.strike - b.strike || order(a, b));
+  // Share legs match on side alone (their size is in shares, not lots); options as below.
+  const shares = legs.filter((l) => l.type === 'EQ');
+  const mine = legs.filter((l) => l.type !== 'EQ').sort((a, b) => a.strike - b.strike || order(a, b));
+  if (!mine.length) return null;
   const unit = Math.min(...mine.map((l) => l.lots));
   return (
     TEMPLATES.find((t) => {
-      if (t.legs.length !== mine.length) return false;
-      const spec = [...t.legs].sort((a, b) => a.offset - b.offset || order(a, b));
+      const tShares = t.legs.filter((l) => l.type === 'EQ');
+      if (tShares.length !== shares.length || tShares.some((l, i) => l.action !== shares[i].action)) return false;
+      const spec = t.legs.filter((l) => l.type !== 'EQ').sort((a, b) => a.offset - b.offset || order(a, b));
+      if (spec.length !== mine.length) return false;
       return spec.every((s, i) => {
         const l = mine[i];
         if (s.action !== l.action || s.type !== l.type || l.lots / unit !== (s.lots ?? 1)) return false;
@@ -191,6 +209,8 @@ export function templateSketch(t: StrategyTemplate): { points: { x: number; y: n
   const premium = (type: 'CE' | 'PE', k: number) => Math.max(type === 'CE' ? 100 - k : k - 100, 0) + 2.5 * Math.exp(-Math.abs(k - 100) / 8);
   const pnl = (s: number) =>
     t.legs.reduce((sum, l) => {
+      // Shares bought at the notional spot of 100, one lot's worth (the sketch's lot is one unit).
+      if (l.type === 'EQ') return sum + (l.action === 'BUY' ? 1 : -1) * (l.lots ?? 1) * (s - 100);
       const k = strike(l.offset);
       const value = l.type === 'CE' ? Math.max(s - k, 0) : Math.max(k - s, 0);
       return sum + (l.action === 'BUY' ? 1 : -1) * (l.lots ?? 1) * (value - premium(l.type, k));
@@ -222,6 +242,11 @@ export function buildFromTemplate(
 
   const legs: NewLeg[] = [];
   for (const spec of template.legs) {
+    if (spec.type === 'EQ') {
+      // One option lot's worth of shares, as the builder's own "Shares" button adds them.
+      legs.push({ action: spec.action, type: 'EQ', strike: 0, premium: Number(spot.toFixed(2)), lots: 1, lotSize: lotSize * (spec.lots ?? 1), instrumentKey: null, iv: null, expiry: null });
+      continue;
+    }
     const row = rows[atmIndex + spec.offset];
     if (!row) return null;
     const side: ChainSide | null = spec.type === 'CE' ? row.call : row.put;
