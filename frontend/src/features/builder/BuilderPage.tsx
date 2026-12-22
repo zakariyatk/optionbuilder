@@ -155,7 +155,7 @@ export function BuilderPage({
           onClear={onClear}
         />
 
-        {legs.length > 0 && <SummaryStrip metrics={metrics} pop={analysis.pop} margin={margin} marginIsBroker={brokerMargin !== null} />}
+        {legs.length > 0 && <SummaryStrip metrics={metrics} pop={analysis.pop} margin={margin} marginIsBroker={brokerMargin !== null} legs={legs} spot={spot} greeks={analysis.greeks} />}
 
         {chainNotice}
 

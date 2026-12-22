@@ -5,9 +5,12 @@ import {
   expectedMove,
   expectedValue,
   extremeZones,
+  breakevenText,
+  entryCost,
   heatmapDates,
   heatmapGrid,
   heatmapPrices,
+  heatmapRangePrices,
   normInv,
   probabilityOfProfit,
   profitZones,
@@ -109,6 +112,23 @@ describe('heatmap helpers', () => {
   });
   it('centres price rows on spot, highest first', () => {
     expect(heatmapPrices(24012, 50, 4)).toEqual([24100, 24050, 24000, 23950, 23900]);
+  });
+  it('spans spot ± the range in whole-dollar rows with spot on a row', () => {
+    const p = heatmapRangePrices(458.76, 0.34, 21);
+    expect(p).toHaveLength(21);
+    expect(p[0]).toBe(615);
+    expect(p[10]).toBe(459);
+    expect(p[20]).toBe(303);
+    expect(heatmapRangePrices(12.34, 0.1, 3)).toEqual([13.57, 12.34, 11.11]);
+  });
+  it('prices a covered call like a broker: cost to open, breakeven side and distance', () => {
+    // 100 MSFT at 458.76, short the Dec 2027 510 call for 48.50 (the OptionStrat reference trade).
+    const cc = [
+      leg({ type: 'EQ', action: 'BUY', strike: 0, premium: 458.76, lots: 1, lotSize: 100, expiry: null }),
+      leg({ type: 'CE', action: 'SELL', strike: 510, premium: 48.5, lots: 1, lotSize: 100, expiry: '2027-12-17' }),
+    ];
+    expect(entryCost(cc)).toBeCloseTo(41_026, 6);
+    expect(breakevenText(cc, [410.26], 458.76, (v) => `$${v.toFixed(2)}`)).toBe('Above $410.26 (−11%)');
   });
   it('uses the expiry payoff at expiry', () => {
     const legs = [leg({ strike: 100, premium: 5, iv: 20, expiry: '2026-12-01' })];

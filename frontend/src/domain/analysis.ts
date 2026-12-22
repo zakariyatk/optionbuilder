@@ -157,6 +157,33 @@ export function heatmapPrices(spot: number, step: number, rows: number): number[
   return Array.from({ length: half * 2 + 1 }, (_, i) => centre + (half - i) * step).filter((p) => p > 0);
 }
 
+/**
+ * Price rows spanning spot ± `range` (a fraction: 0.34 = ±34%), highest first, with spot on a row.
+ * Prices are rounded to `tick` (a whole dollar / rupee above 50, else a cent), so each row is a price
+ * a trader would type.
+ */
+export function heatmapRangePrices(spot: number, range: number, rows = 21): number[] {
+  if (!(spot > 0) || !(range > 0)) return spot > 0 ? [spot] : [];
+  const half = Math.max(1, Math.floor(rows / 2));
+  const tick = spot >= 50 ? 1 : 0.01;
+  const step = (spot * range) / half;
+  const out: number[] = [];
+  for (let i = half; i >= -half; i--) {
+    const p = Math.round((spot + i * step) / tick) * tick;
+    if (p > 0 && out[out.length - 1] !== p) out.push(Number(p.toFixed(2)));
+  }
+  return out;
+}
+
+/**
+ * What it costs to open the position (+ paid, − received): options and stock at their entry
+ * prices. Futures cost nothing up front, so they add nothing. The position's value at any point
+ * is this cost plus its P&L.
+ */
+export function entryCost(legs: Leg[]): number {
+  return legs.reduce((a, l) => (l.type === 'FUT' ? a : a + (l.action === 'BUY' ? 1 : -1) * l.lots * l.lotSize * l.premium), 0);
+}
+
 /** P&L for every (price, date) pair; dates at or past the nearest expiry use the expiry payoff. */
 export function heatmapGrid(
   legs: Leg[],
@@ -226,4 +253,16 @@ export function shiftLegStrike(leg: Leg, rows: ChainRow[], chainExpiry: string |
     instrumentKey: side?.instrumentKey ?? null,
     expiry: leg.expiry ?? chainExpiry,
   };
+}
+
+/** "Above $410.26 (−11%)": each breakeven, the side of it that profits at expiry (when there is one), and its distance from spot. */
+export function breakevenText(legs: Leg[], points: number[], spot: number | null, price: (v: number) => string): string {
+  if (!points.length) return '—';
+  return points
+    .map((b) => {
+      const above = pnlAtExpiry(legs, b * 1.0005 + 0.01) > 0;
+      const away = spot ? ` (${b >= spot ? '+' : '−'}${Math.abs(((b - spot) / spot) * 100).toFixed(0)}%)` : '';
+      return `${points.length > 1 ? '' : above ? 'Above ' : 'Below '}${price(b)}${away}`;
+    })
+    .join(' · ');
 }

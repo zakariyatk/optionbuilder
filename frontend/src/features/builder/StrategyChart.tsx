@@ -94,7 +94,7 @@ export function StrategyChart({
   const PLOT_H = BOTTOM - TOP;
   const svgRef = useRef<SVGSVGElement>(null);
 
-  const [view, setView] = useState<'chart' | 'heatmap'>('chart');
+  const [view, setView] = useState<'chart' | 'heatmap'>('heatmap');
   const [unit, setUnit] = useState<'abs' | 'pct'>('abs');
   const [greek, setGreek] = useState<GreekKey | null>(null);
   const [sigma, setSigma] = useState<0 | 1 | 2>(1);
@@ -272,16 +272,18 @@ export function StrategyChart({
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-card)]">
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-3 py-2">
-        <Segmented
-          label="P&L unit"
-          size="xs"
-          value={unit}
-          onChange={setUnit}
-          options={[
-            { id: 'abs', label: `P/L ${mk.currencySymbol}` },
-            { id: 'pct', label: 'P/L %', title: pctOk ? 'Percent of capital at risk (margin)' : 'Needs a margin figure' },
-          ]}
-        />
+        {view === 'chart' && (
+          <Segmented
+            label="P&L unit"
+            size="xs"
+            value={unit}
+            onChange={setUnit}
+            options={[
+              { id: 'abs', label: `P/L ${mk.currencySymbol}` },
+              { id: 'pct', label: 'P/L %', title: pctOk ? 'Percent of capital at risk (margin)' : 'Needs a margin figure' },
+            ]}
+          />
+        )}
         {view === 'chart' && (
           <>
             <div className="flex items-center gap-1" role="group" aria-label="Greek overlay">
@@ -312,8 +314,8 @@ export function StrategyChart({
             value={view}
             onChange={setView}
             options={[
-              { id: 'chart', label: 'Chart' },
-              { id: 'heatmap', label: 'Heatmap' },
+              { id: 'heatmap', label: 'Table' },
+              { id: 'chart', label: 'Graph' },
             ]}
           />
         </div>
@@ -327,7 +329,8 @@ export function StrategyChart({
           fallbackIv={iv}
           nowMs={now}
           expiryMs={expiryMs}
-          capital={unit === 'pct' && pctOk ? capital : null}
+          range={range ?? fitRange}
+          maxLoss={metrics.maxLoss}
         />
       ) : (
         <>
