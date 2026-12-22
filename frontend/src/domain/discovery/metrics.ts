@@ -1,4 +1,5 @@
 import { backtestStats } from '../backtest/stats';
+import { ESTIMATED_NOTE } from '../backtest/engine';
 import { daysBetween } from '../backtest/rules';
 import type { BacktestResult, Trade } from '../backtest/types';
 import { tradeMargin } from './margin';
@@ -78,6 +79,7 @@ export function strategyMetrics(result: BacktestResult, margins: number[]): Metr
     worstAdverse,
     avgFavourable: n ? favourableSum / n : 0,
     staleTrades: trades.filter((t) => t.notes.some((x) => STALE.test(x))).length,
+    estimatedTrades: trades.filter((t) => t.notes.includes(ESTIMATED_NOTE)).length,
     eligible,
     coveragePct: eligible ? (n / eligible) * 100 : 0,
     firstDay: first,

@@ -317,8 +317,9 @@ export function StrategyDetail({ r, run, rank, onBack, savedView }: { r: Strateg
           {run?.priceNote && ` (${run.priceNote})`}.
         </p>
         <p className="text-[var(--text-secondary)]">
-          {m.totalTrades} of {m.eligible} eligible expiries traded ({m.coveragePct.toFixed(0)}%). Every price is a historical one; an expiry without a real price for every leg is skipped, never estimated.
+          {m.totalTrades} of {m.eligible} eligible expiries traded ({m.coveragePct.toFixed(0)}%). Every entry is at a historical price; an expiry without a real price for every leg on the entry day is skipped, never estimated.
           {m.staleTrades > 0 && ` ${m.staleTrades} trade${m.staleTrades > 1 ? 's' : ''} used a last traded price on a day a contract didn’t trade, marked in the backtest.`}
+          {!!m.estimatedTrades && ` ${m.estimatedTrades} trade${m.estimatedTrades > 1 ? 's were' : ' was'} marked, on days its contract had no quote of its own, at a value read from that day’s quoted chain (implied volatility at the same strike distance and expiry), so drawdowns and stops follow the market between quotes.`}
         </p>
         {r.skipReasons.length > 0 && (
           <div>

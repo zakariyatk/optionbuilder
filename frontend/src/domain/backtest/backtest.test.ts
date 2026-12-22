@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { csvProvider, parseOptionsCsv } from './csv';
+import { bsPrice } from '../blackScholes';
+import { contractBars, csvProvider, parseOptionsCsv } from './csv';
+import { DaySurface } from './surface';
 import { selectContract, simulateTrade, tradingDayOnOrBefore, type PlannedLeg } from './engine';
 import { exportRows, toCsv, toXlsx } from './export';
 import { baseExpiries, runBacktest, validateConfig } from './runner';
@@ -287,5 +289,60 @@ describe('CSV import and the full run', () => {
       today: '2024-06-01',
     });
     expect(res.trades[0].legs[0].strike).toBe(1050);
+  });
+
+  it('values an unquoted day from that day\'s chain, so a sparse quote record still shows risk', async () => {
+    // A rolling strike grid: the held 900 put is quoted only on entry day; other strikes every day.
+    // Spot falls and volatility jumps from 20% to 60% on day 3 — the put's value must follow.
+    const expiry = '2024-01-31';
+    const spots = [1000, 1005, 920, 930, 940];
+    const vols = [0.2, 0.19, 0.6, 0.5, 0.45];
+    const lines = ['date,expiry,type,strike,mid,underlying'];
+    DAYS.forEach((d, i) => {
+      const years = (Date.parse(expiry) - Date.parse(d)) / 864e5 / 365;
+      for (const k of [800, 850, 875, 925, 950, 1000, 1050, 1100]) {
+        for (const type of ['CE', 'PE'] as const) lines.push(`${d},${expiry},${type},${k},${bsPrice(type, spots[i], k, years, vols[i], 0, 0).toFixed(4)},${spots[i]}`);
+      }
+      if (i === 0) for (const type of ['CE', 'PE'] as const) lines.push(`${d},${expiry},${type},900,${bsPrice(type, spots[0], 900, years, vols[0], 0, 0).toFixed(4)},${spots[0]}`);
+    });
+    const data = parseOptionsCsv(lines.join('\n'));
+    const bars = contractBars(data, `${expiry}|PE|900`, DAYS[0], expiry);
+    expect(bars).toHaveLength(5);
+    expect(bars[0].est).toBeUndefined();
+    const crashYears = (Date.parse(expiry) - Date.parse(DAYS[2])) / 864e5 / 365;
+    const truth = bsPrice('PE', 920, 900, crashYears, 0.6, 0, 0);
+    expect(bars[2].est).toBe(true);
+    expect(Math.abs(bars[2].c / truth - 1)).toBeLessThan(0.03);
+
+    // Short the 900 put with a 2× credit stop: it must stop out on the crash day, not ride to expiry.
+    const res = await runBacktest({
+      provider: csvProvider(data, 'grid.csv'),
+      rules: [{ ...rule('SELL', 'PE', -0.1) }],
+      config: { ...withExits({ stop: { on: true, amount: 2, mode: 'creditMultiple' } }), entryDaysBefore: 30 },
+      symbol: 'X',
+      strategyName: 'Short put',
+      today: '2024-06-01',
+    });
+    const t = res.trades[0];
+    expect(t.legs[0].strike).toBe(900);
+    expect(t.exitReason).toBe('Stop loss');
+    expect(t.exitDay).toBe(DAYS[2]);
+    expect(t.notes.some((n) => /estimated from that day/.test(n))).toBe(true);
+  });
+
+  it('reads a missing expiry between two quoted ones from the day\'s surface', () => {
+    const spot = 500;
+    const day = '2024-01-02';
+    const chain = new Map<string, { type: 'CE' | 'PE'; strike: number; price: number }[]>();
+    for (const [e, years] of [['2024-01-16', 14 / 365], ['2024-02-15', 44 / 365]] as const) {
+      chain.set(
+        e,
+        [420, 450, 480, 500, 520, 550, 580].flatMap((k) => (['CE', 'PE'] as const).map((type) => ({ type, strike: k, price: bsPrice(type, spot, k, years, 0.2, 0, 0) }))),
+      );
+    }
+    const v = new DaySurface(day, spot, chain).value('PE', 465, '2024-01-31');
+    const truth = bsPrice('PE', spot, 465, 29 / 365, 0.2, 0, 0);
+    expect(v).not.toBeNull();
+    expect(Math.abs(v! - truth)).toBeLessThan(0.02);
   });
 });

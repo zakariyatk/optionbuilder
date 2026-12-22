@@ -235,7 +235,7 @@ export function AnalysisPanel({
                   hint={expectedMove !== null && spot ? `±${((expectedMove / spot) * 100).toFixed(1)}% by expiry` : undefined}
                 />
                 <Tile label="ATM IV" value={atmIv === null ? '—' : `${atmIv.toFixed(1)}%`} />
-                {us && <Tile label="Rate · dividend" value={`${(mk.model.rate * 100).toFixed(2)}% · ${(mk.model.dividendYield * 100).toFixed(2)}%`} tip="Black-Scholes inputs: US risk-free rate and the underlying's dividend yield" />}
+                {us && <Tile label="Rate · dividend" value={`${(mk.model.rate * 100).toFixed(2)}% · ${(mk.model.dividendYield * 100).toFixed(2)}%`} tip="Black-Scholes inputs: US risk-free rate, no dividend adjustment (the same convention as OptionStrat)" />}
                 {m.equityOutlay > 0 && (
                   <>
                     <Tile label="Stock outlay" value={mk.money(m.equityOutlay)} />

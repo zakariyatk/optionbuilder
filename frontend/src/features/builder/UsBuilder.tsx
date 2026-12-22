@@ -25,8 +25,8 @@ const US_CHAIN_POLL_MS = 60_000;
 
 /**
  * The US builder: Yahoo's listed option chain (delayed) priced with the US
- * model — 100-share contracts, US risk-free rate, the underlying's dividend
- * yield. When Yahoo can't serve a chain it falls back to Black-Scholes model
+ * model — 100-share contracts, a 5.1% risk-free rate and no dividend
+ * adjustment (OptionStrat's convention). When Yahoo can't serve a chain it falls back to Black-Scholes model
  * prices at an IV the user sets, and says so.
  */
 export function UsBuilder({ marketSwitch, onNotice }: { marketSwitch: ReactNode; onNotice: (msg: string) => void }) {

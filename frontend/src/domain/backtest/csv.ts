@@ -1,3 +1,4 @@
+import { DaySurface, type ChainQuote } from './surface';
 import type { Bar, BarInterval, Day, HistContract, HistoricalProvider } from './types';
 
 /**
@@ -169,6 +170,64 @@ export function parseOptionsCsv(text: string): CsvDataset {
   return { underlying, contracts: byExpiry, bars, rows, rejected, intraday, from: underlying[0]?.d ?? null, to: underlying[underlying.length - 1]?.d ?? null, priceKind };
 }
 
+/**
+ * Each day's quoted option chain (end-of-day data only), for valuing a contract on a day it has no quote
+ * of its own. Built on first use and kept on the dataset.
+ */
+const surfaces = new WeakMap<CsvDataset, { chains: Map<Day, Map<Day, ChainQuote[]>>; spot: Map<Day, number>; cache: Map<Day, DaySurface> }>();
+
+function surfaceFor(data: CsvDataset, day: Day): DaySurface | null {
+  let s = surfaces.get(data);
+  if (!s) {
+    const chains = new Map<Day, Map<Day, ChainQuote[]>>();
+    for (const list of data.contracts.values()) {
+      for (const c of list) {
+        if (c.type === 'FUT') continue;
+        for (const b of data.bars.get(c.key) ?? []) {
+          let chain = chains.get(b.d);
+          if (!chain) chains.set(b.d, (chain = new Map()));
+          let quotes = chain.get(c.expiry);
+          if (!quotes) chain.set(c.expiry, (quotes = []));
+          quotes.push({ type: c.type, strike: c.strike, price: b.c });
+        }
+      }
+    }
+    s = { chains, spot: new Map(data.underlying.map((b) => [b.d, b.c])), cache: new Map() };
+    surfaces.set(data, s);
+  }
+  let surface = s.cache.get(day);
+  if (!surface) {
+    const chain = s.chains.get(day);
+    const spot = s.spot.get(day);
+    if (!chain || !spot) return null;
+    surface = new DaySurface(day, spot, chain);
+    s.cache.set(day, surface);
+  }
+  return surface.usable ? surface : null;
+}
+
+/**
+ * A contract's bars from `from` to `to`: its own quotes, and (end-of-day data) an estimate from that day's
+ * quoted chain on each trading day it has none, marked `est`. Without these the backtest would carry its
+ * last quote forward unchanged, and a position quoted once at entry would show no risk until expiry.
+ */
+export function contractBars(data: CsvDataset, key: string, from: Day, to: Day): Bar[] {
+  const own = (data.bars.get(key) ?? []).filter((b) => b.d >= from && b.d <= to);
+  const [expiry, type, strikeRaw] = key.split('|');
+  if (data.intraday || (type !== 'CE' && type !== 'PE')) return own;
+  const strike = Number(strikeRaw);
+  const quoted = new Set(own.map((b) => b.d));
+  const out = own.slice();
+  for (const u of data.underlying) {
+    if (u.d < from || u.d > to || u.d > expiry || quoted.has(u.d)) continue;
+    const v = surfaceFor(data, u.d)?.value(type, strike, expiry);
+    if (v === null || v === undefined) continue;
+    const p = Math.round(v * 1e4) / 1e4;
+    out.push({ t: u.t, d: u.d, o: p, h: p, l: p, c: p, est: true });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
 export function csvProvider(data: CsvDataset, fileName: string): HistoricalProvider {
   const interval: BarInterval = data.intraday ? '30minute' : 'day';
   const inRange = (b: Bar, from: Day, to: Day) => b.d >= from && b.d <= to;
@@ -182,6 +241,6 @@ export function csvProvider(data: CsvDataset, fileName: string): HistoricalProvi
     expiries: async (from, to) => [...data.contracts.keys()].filter((d) => d >= from && d <= to).sort(),
     underlying: async (from, to) => data.underlying.filter((b) => inRange(b, from, to)),
     contracts: async (expiry) => data.contracts.get(expiry) ?? [],
-    bars: async (keys, from, to) => Object.fromEntries(keys.map((k) => [k, (data.bars.get(k) ?? []).filter((b) => inRange(b, from, to))])),
+    bars: async (keys, from, to) => Object.fromEntries(keys.map((k) => [k, contractBars(data, k, from, to)])),
   };
 }

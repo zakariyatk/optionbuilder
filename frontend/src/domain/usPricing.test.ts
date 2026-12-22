@@ -115,3 +115,28 @@ describe('model chain fallback', () => {
     expect(usStrikeStep(683)).toBe(5);
   });
 });
+
+describe('matches OptionStrat', () => {
+  it("reproduces its MSFT covered-call P&L table (Dec 2026, Dec 2027 510 call at 48.50, today's column)", () => {
+    const expiry = '2027-12-17T21:00:00Z';
+    const now = new Date(Date.parse(expiry) - 360 * 86_400_000);
+    const model = usModel(0.0072);
+    const years = 360 / 365;
+    const iv = impliedVol('CE', 458.76, 510, years, 48.5, model.rate, model.dividendYield)! * 100;
+    expect(iv).toBeCloseTo(32.6, 0);
+    const legs = [
+      leg({ type: 'EQ', action: 'BUY', strike: 0, premium: 458.76, lots: 1, lotSize: 100, expiry: null }),
+      leg({ type: 'CE', action: 'SELL', strike: 510, premium: 48.5, lots: 1, lotSize: 100, iv, expiry }),
+    ];
+    // Cells read off optionstrat.com/build/covered-call/MSFT/MSFTx100,-.MSFT271217C510.
+    for (const [price, cell] of [
+      [616, 5124],
+      [553, 3663],
+      [459, 14],
+      [412, -2655],
+      [318, -9797],
+    ]) {
+      expect(Math.abs(pnlOnDate(legs, price, now, null, model)! - cell)).toBeLessThan(15);
+    }
+  });
+});
