@@ -92,7 +92,8 @@ export function PnlHeatmap({
     if (pctMode) return `${Math.abs(v) >= 100 ? Math.round(v) : v.toFixed(Math.abs(v) >= 10 ? 0 : 1)}%`;
     const a = Math.abs(v);
     const n = a < 10_000 ? Math.round(a).toLocaleString(locale) : mk.axis(a);
-    return `${v < 0 ? '-' : ''}${n}`;
+    // No "-0": a loss that rounds to nothing shows as 0.
+    return `${v < 0 && n !== '0' ? '-' : ''}${n}`;
   };
   const fullText = (pnl: number) => {
     const v = valueOf(pnl);

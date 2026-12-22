@@ -18,7 +18,7 @@ import {
   sideMid,
 } from './analysis';
 import { decodeLegs, encodeLegs, readShared } from './shareLink';
-import { matchTemplate, TEMPLATES, templateSketch } from './templates';
+import { buildFromTemplate, matchTemplate, TEMPLATES, templateSketch } from './templates';
 import type { Leg } from './types';
 
 let n = 0;
@@ -206,5 +206,28 @@ describe('share links', () => {
     expect(decodeLegs('CE:B:abc::1:1:1')).toBeNull();
     expect(decodeLegs('CE:B:100::1:0:1')).toBeNull();
     expect(readShared('?sym=NIFTY')).toBeNull();
+  });
+});
+
+describe('covered call preset', () => {
+  const t = TEMPLATES.find((x) => x.id === 'covered-call')!;
+  const rows: ChainRow[] = [490, 500, 510, 520, 530].map((strike) => ({
+    strike,
+    call: { instrumentKey: `c${strike}`, ltp: 3, change: 0, oi: 0, oiChange: 0, volume: 0, iv: 20, delta: null, theta: null, bid: 0, ask: 0 },
+    put: null,
+  }));
+
+  it('buys one lot of shares at spot and sells an OTM call of the same lot', () => {
+    const legs = buildFromTemplate(t, rows, 501, 100, '2027-12-17')!;
+    expect(legs).toHaveLength(2);
+    expect(legs[0]).toMatchObject({ action: 'BUY', type: 'EQ', premium: 501, lots: 1, lotSize: 100, expiry: null });
+    expect(legs[1]).toMatchObject({ action: 'SELL', type: 'CE', strike: 520, lots: 1, lotSize: 100 });
+  });
+
+  it('is recognised when built by hand, and is listed under Income', () => {
+    const legs = buildFromTemplate(t, rows, 501, 75, null)!;
+    expect(matchTemplate(legs)?.id).toBe('covered-call');
+    expect(matchTemplate([legs[1]])?.id).not.toBe('covered-call');
+    expect(t.view).toBe('Income');
   });
 });

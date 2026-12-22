@@ -25,6 +25,7 @@ export function templateCurve(t: StrategyTemplate): PayoffPoint[] {
   const step = 100;
   const years = 14 / 365;
   const legs: Leg[] = t.legs.map((l, i) => {
+    if (l.type === 'EQ') return { id: String(i), action: l.action, type: 'EQ', strike: 0, premium: atm, lots: 1, lotSize: 1 };
     const strike = atm + l.offset * step;
     return { id: String(i), action: l.action, type: l.type, strike, premium: bsPrice(l.type, atm, strike, years, 0.13), lots: 1, lotSize: 1 };
   });
