@@ -9,7 +9,7 @@ import { NSE_SESSION, US_SESSION, type Session } from '../../lib/nse';
  * Everything the builder's panels need to know about the market they price:
  * currency formatting, the Black-Scholes inputs, strike spacing, the trading
  * session and the words for a contract. India keeps the existing Upstox /
- * NSE model; the US uses 100-share contracts, a US rate and dividend yield.
+ * NSE model; the US uses 100-share contracts and a 5.1% rate with no dividend (OptionStrat's convention).
  */
 export interface MarketView {
   id: 'IN' | 'US';
